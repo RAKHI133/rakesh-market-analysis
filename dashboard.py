@@ -9,6 +9,7 @@ from datetime import date, datetime
 from pathlib import Path
 from zoneinfo import ZoneInfo
 from streamlit_autorefresh import st_autorefresh
+from day_trader_india import render_ai_day_trader
 
 st.set_page_config(page_title="Rakesh Market Analysis", page_icon="📈", layout="wide")
 
@@ -308,7 +309,7 @@ with refresh_col:
 with status_col:
     st.caption(f"Last page refresh: {datetime.now(ZoneInfo('Asia/Kolkata')):%I:%M:%S %p IST} · Automatic refresh interval: 30 seconds")
 
-tabs = st.tabs(["📊 Charts", "🔎 Stock scanner", "⚡ Intraday toolkit", "🏦 FII / DII", "🛡️ Risk calculator", "📝 Paper journal", "🔗 Resources", "⭐ Watchlists", "💼 Portfolio"])
+tabs = st.tabs(["📊 Charts", "🔎 Stock scanner", "⚡ Intraday toolkit", "🏦 FII / DII", "🛡️ Risk calculator", "📝 Paper journal", "🔗 Resources", "⭐ Watchlists", "💼 Portfolio", "🤖 AI Day Trader"])
 
 with tabs[0]:
     st.subheader("Price charts")
@@ -1097,4 +1098,7 @@ with tabs[8]:
     st.caption("Holdings are stored in this Streamlit session and may reset after a restart. Download a CSV backup regularly. Quotes may be delayed or unavailable.")
 
 st.divider()
+with tabs[9]:
+    render_ai_day_trader(st, pd, np)
+
 st.caption("Rakesh Market Analysis · Educational research and paper trading only · Not investment advice")
