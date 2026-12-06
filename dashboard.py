@@ -4,6 +4,7 @@ import streamlit.components.v1 as components
 import pandas as pd
 import numpy as np
 import yfinance as yf
+from india_trader_lab import render as render_india_trader_lab
 import plotly.graph_objects as go
 from datetime import date, datetime
 from pathlib import Path
@@ -308,7 +309,7 @@ with refresh_col:
 with status_col:
     st.caption(f"Last page refresh: {datetime.now(ZoneInfo('Asia/Kolkata')):%I:%M:%S %p IST} · Automatic refresh interval: 30 seconds")
 
-tabs = st.tabs(["📊 Charts", "🔎 Stock scanner", "⚡ Intraday toolkit", "🏦 FII / DII", "🛡️ Risk calculator", "📝 Paper journal", "🔗 Resources", "⭐ Watchlists", "💼 Portfolio"])
+tabs = st.tabs(["📊 Charts", "🔎 Stock scanner", "⚡ Intraday toolkit", "🏦 FII / DII", "🛡️ Risk calculator", "📝 Paper journal", "🔗 Resources", "⭐ Watchlists", "💼 Portfolio", "🧠 Trader Lab"])
 
 with tabs[0]:
     st.subheader("Price charts")
@@ -1095,6 +1096,9 @@ with tabs[8]:
     else:
         st.info("Your portfolio is empty. Add a holding above to begin tracking.")
     st.caption("Holdings are stored in this Streamlit session and may reset after a restart. Download a CSV backup regularly. Quotes may be delayed or unavailable.")
+
+with tabs[9]:
+    render_india_trader_lab()
 
 st.divider()
 st.caption("Rakesh Market Analysis · Educational research and paper trading only · Not investment advice")
