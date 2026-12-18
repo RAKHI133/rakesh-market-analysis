@@ -12,7 +12,34 @@ from zoneinfo import ZoneInfo
 from streamlit_autorefresh import st_autorefresh
 
 st.set_page_config(page_title="Rakesh Market Analysis", page_icon="📈", layout="wide")
+import hmac
+import hashlib
 
+def check_owner():
+    try:
+        secret = st.secrets["app"]["owner_password"]
+    except (KeyError, FileNotFoundError):
+        secret = None
+    if not isinstance(secret, str) or len(secret) < 20:
+        st.info("Private dashboard · Owner setup pending")
+        st.stop()
+    fingerprint = hashlib.sha256(secret.encode()).digest()
+    if st.session_state.get("_owner_session") != fingerprint:
+        st.title("Rakesh Market Analysis")
+        with st.form("owner_login", clear_on_submit=True):
+            password = st.text_input("Owner password", type="password")
+            if st.form_submit_button("Sign in"):
+                if hmac.compare_digest(password.encode(), secret.encode()):
+                    st.session_state["_owner_session"] = fingerprint
+                    st.rerun()
+                else:
+                    st.error("Incorrect password.")
+        st.stop()
+    if st.sidebar.button("Sign out"):
+        st.session_state.clear()
+        st.rerun()
+
+check_owner()
 # ---------- Temporary maintenance switch (controlled in Streamlit Cloud Secrets) ----------
 try:
     maintenance_mode = st.secrets["app"]["maintenance_mode"]
@@ -91,6 +118,9 @@ st.markdown(f"""
   hr {{ border-color:{border_color}; }}
   a {{ color:{accent_color} !important; }}
   [data-testid="stCode"], pre, code {{ background: {surface_bg}; color: {text_color}; }}
+  [data-testid="stMetricDelta"] span, [data-testid="stMetricDelta"] div {{color:inherit !important;}}
+  [data-testid="stButton"] button, [data-testid="stDownloadButton"] button {{background:#20334b !important;color:#fff !important;}}
+  [data-testid="stAlert"] p {{color:#172338 !important;}}
 </style>
 """, unsafe_allow_html=True)
 
@@ -178,7 +208,7 @@ def get_market_quotes():
                     latest_day = close.index[-1].date()
                     prior = close[close.index.date < latest_day]
                     previous = float(prior.iloc[-1]) if not prior.empty else float(close.iloc[-2])
-                    quotes[name] = (latest, latest - previous, ((latest / previous) - 1) * 100 if previous else 0)
+                    quotes[name] = (latest, latest - previous, ((latest / previous) - 1) * 100 if previous else 0, close.index[-1], previous)
                 else:
                     quotes[name] = None
             except Exception:
@@ -198,8 +228,11 @@ def get_market_quotes():
                 if q:
                     factor = fx[0] * purity / grams_per_troy_ounce
                     latest_inr_g = q[0] * factor
-                    change_inr_g = q[1] * factor
-                    quotes[metal] = (latest_inr_g, change_inr_g, q[2])
+                    prior_inr = q[4] * fx[4] * purity / grams_per_troy_ounce
+                    quotes[metal] = (latest_inr_g, latest_inr_g-prior_inr, (latest_inr_g/prior_inr-1)*100, min(q[3],fx[3]))
+        else:
+            quotes["Gold 22K (indicative)"] = quotes["Silver 999 (indicative)"] = None
+
         return quotes
     except Exception:
         return {name: None for name in symbols}
@@ -291,6 +324,7 @@ def render_market_group(title, names, columns=4):
             if q:
                 value = f"{prefix}{q[0]:,.2f}" + (f" {suffix}" if suffix else "")
                 delta = f"{q[1]:+,.2f} ({q[2]:+.2f}%)"
+                st.caption(q[3].tz_convert("Asia/Kolkata").strftime("Quote · %d %b %H:%M IST") if q[3].tzinfo else str(q[3]))
                 st.metric(name, value, delta)
             else:
                 st.metric(name, "Unavailable")
@@ -467,9 +501,9 @@ with tabs[0]:
         currency_label = "USD ($)"
     st.caption("Selected instrument: " + instrument + " · Display currency: " + currency_label)
     period = st.selectbox("Period", ["1d","5d","1mo","3mo","6mo","1y","2y"], index=2)
-    interval = st.selectbox("Interval", ["1m","5m","15m","1d"], index=3)
-    if period not in ["1d","5d"]:
-        interval = "1d"
+    interval = st.selectbox("Interval", ["1d","1m","5m","15m"] if period in ("1d","5d") else ["1d"])
+
+
     chart_key = (chart_symbol, period, interval)
     if st.button("Load chart", key="load_chart"):
         with st.spinner("Loading chart data..."):
@@ -484,9 +518,20 @@ with tabs[0]:
             d["SMA20"] = d.Close.rolling(20).mean()
             d["SMA50"] = d.Close.rolling(50).mean()
             fig = go.Figure()
-            fig.add_trace(go.Scatter(x=d.index, y=d.Close, mode="lines", name="Price", line=dict(width=2.5)))
-            fig.add_trace(go.Scatter(x=d.index, y=d.SMA20, name="SMA 20"))
-            fig.add_trace(go.Scatter(x=d.index, y=d.SMA50, name="SMA 50"))
+            if st.toggle("Candlesticks", key="candles"):
+                fig.add_trace(go.Candlestick(x=d.index, open=d.Open, high=d.High, low=d.Low, close=d.Close, name="OHLC"))
+                fig.update_layout(xaxis_rangeslider_visible=False)
+            else:
+                fig.add_trace(go.Scatter(x=d.index, y=d.Close, mode="lines", name="Price"))
+            for n in (20,50):
+                if len(d) >= n:
+                    fig.add_trace(go.Scatter(x=d.index, y=d[f"SMA{n}"], name=f"SMA {n}"))
+            if st.toggle("Bollinger bands") and len(d) >= 20:
+                spread = 2*d.Close.rolling(20).std(ddof=0)
+                for label, line in [("Upper", d.SMA20+spread), ("Lower", d.SMA20-spread)]:
+                    fig.add_trace(go.Scatter(x=d.index, y=line, name=label, line=dict(dash="dot")))
+
+
             fig.update_layout(height=480, xaxis_rangeslider_visible=False, template=PLOTLY_TEMPLATE, paper_bgcolor=PLOT_BG, plot_bgcolor=PLOT_BG, yaxis_tickprefix=chart_currency, margin=dict(l=12,r=12,t=35,b=12), legend=dict(orientation="h", y=1.02))
             st.plotly_chart(fig, use_container_width=True)
             c1,c2 = st.columns(2)
@@ -509,7 +554,10 @@ with tabs[1]:
     st.caption("The expanded preset covers 60+ Indian-listed large-cap names across sectors. Symbols use Yahoo Finance format (.NS). You can edit the list or enter your own symbols. Scanning a larger basket may take longer; data can be delayed or unavailable.")
     if st.button("Run scanner"):
         rows = []
-        for symbol in [x.strip().upper() for x in raw.split(",") if x.strip()]:
+        symbols_to_scan = list(dict.fromkeys(x.strip().upper() for x in raw.split(",") if x.strip()))
+        progress = st.progress(0)
+        for idx, symbol in enumerate(symbols_to_scan):
+            progress.progress((idx+1)/len(symbols_to_scan), text=f"Checking {symbol} · {idx+1}/{len(symbols_to_scan)}")
             d = get_history(symbol, "6mo")
             if len(d) >= 20:
                 c = d.Close.dropna()
@@ -529,11 +577,19 @@ with tabs[1]:
                 else:
                     trend = "Mixed / neutral"
                 rows.append({"Symbol":symbol,"Price":f"{currency}{last_close:,.2f}","SMA20":f"{currency}{float(s20):,.2f}","SMA50":f"{currency}{float(s50):,.2f}" if pd.notna(s50) else "—","RSI14":round(float(rsi(c).iloc[-1]),1),"Trend":trend})
-        if rows:
-            result = pd.DataFrame(rows)
+        progress.empty()
+        st.session_state["scan_result"] = (raw, pd.DataFrame(rows))
+    if "scan_result" in st.session_state and st.session_state["scan_result"][0] == raw:
+        result = st.session_state["scan_result"][1]
+        if not result.empty:
             st.dataframe(result, use_container_width=True, hide_index=True)
             st.download_button("Download scanner CSV", result.to_csv(index=False), "scanner.csv", "text/csv")
-        else: st.warning("No scanner data returned.")
+        else:
+            st.warning("No scanner data returned.")
+
+
+
+
 
 with tabs[2]:
     st.subheader("Intraday trading toolkit")
@@ -573,8 +629,11 @@ with tabs[2]:
         intraday["EMA 20"] = intraday["Close"].ewm(span=20, adjust=False).mean()
         typical_price = (intraday["High"] + intraday["Low"] + intraday["Close"]) / 3
         volume = intraday["Volume"].fillna(0)
-        cumulative_volume = volume.cumsum()
-        intraday["VWAP"] = (typical_price * volume).cumsum() / cumulative_volume.replace(0, np.nan)
+        days = intraday.index.date
+        session = intraday.loc[days == days[-1]]
+        cumulative_volume = volume.groupby(days).cumsum()
+        intraday["VWAP"] = (typical_price * volume).groupby(days).cumsum() / cumulative_volume.replace(0, np.nan)
+
         intraday["RSI 14"] = rsi(intraday["Close"], 14)
 
         last = intraday.iloc[-1]
@@ -582,9 +641,9 @@ with tabs[2]:
         day_change = float(last["Close"]) - previous_close
         day_change_pct = day_change / previous_close * 100 if previous_close else 0
         m1, m2, m3, m4 = st.columns(4)
-        m1.metric("Latest price", f"{last['Close']:,.2f}", f"{day_change:+,.2f} ({day_change_pct:+.2f}%)")
-        m2.metric("Session high", f"{intraday['High'].max():,.2f}")
-        m3.metric("Session low", f"{intraday['Low'].min():,.2f}")
+        m1.metric("Price · vs previous candle", f"{last['Close']:,.2f}", f"{day_change:+,.2f} ({day_change_pct:+.2f}%)")
+        m2.metric("Session high", f"{session['High'].max():,.2f}")
+        m3.metric("Session low", f"{session['Low'].min():,.2f}")
         m4.metric("RSI (14)", f"{last['RSI 14']:.1f}" if pd.notna(last["RSI 14"]) else "—")
 
         price_fig = go.Figure()
@@ -620,16 +679,16 @@ with tabs[2]:
 
         st.markdown("**Intraday reference levels**")
         levels = pd.DataFrame([{
-            "Open": float(intraday["Open"].iloc[0]),
-            "High": float(intraday["High"].max()),
-            "Low": float(intraday["Low"].min()),
+            "Open": float(session["Open"].iloc[0]),
+            "High": float(session["High"].max()),
+            "Low": float(session["Low"].min()),
             "Last": float(last["Close"]),
             "VWAP": float(last["VWAP"]) if pd.notna(last["VWAP"]) else np.nan,
             "EMA 9": float(last["EMA 9"]),
             "EMA 20": float(last["EMA 20"])
         }])
         st.dataframe(levels, use_container_width=True, hide_index=True)
-        st.caption("EMA 9/20 show short-term trend context. VWAP is volume-weighted average price for the returned data window. RSI is a momentum indicator, not a standalone buy/sell signal. For 5-day lookbacks, VWAP and high/low cover the returned multi-session window, not just today's session.")
+        st.caption("Open, high and low refer to the latest trading session. VWAP resets each session and requires volume data.")
         st.download_button("Download intraday data CSV", intraday.to_csv(), f"{selected_name.lower().replace(' ', '_')}_intraday.csv", "text/csv")
 
 
@@ -739,21 +798,21 @@ with tabs[3]:
             a,b = st.columns(2)
             a.metric("Latest FII/FPI net (₹ crore)", f"{latest.fii_net:,.2f}")
             b.metric("Latest DII net (₹ crore)", f"{latest.dii_net:,.2f}")
-            st.caption(f"Source: NSE · Latest available date: {latest.date_sort:%d %b %Y} · Showing the latest {len(history)} trading sessions (one week)")
+            st.caption(f"Source: NSE · Latest available date: {latest.date_sort:%d %b %Y} · {len(history)} of 5 sessions available")
             totals = history[["fii_buy","fii_sell","fii_net","dii_buy","dii_sell","dii_net"]].sum()
             c1,c2,c3 = st.columns(3)
             c1.metric(f"FII net · {len(history)} sessions", f"₹{totals.fii_net:,.2f} Cr")
             c2.metric(f"DII net · {len(history)} sessions", f"₹{totals.dii_net:,.2f} Cr")
             c3.metric("Combined net", f"₹{totals.fii_net + totals.dii_net:,.2f} Cr")
             trend = history.set_index("date_sort")[["fii_net","dii_net"]].rename(columns={"fii_net":"FII/FPI net","dii_net":"DII net"})
-            st.line_chart(trend, use_container_width=True)
+            if len(history) > 1: st.line_chart(trend, use_container_width=True)
             table = history[["date","fii_buy","fii_sell","fii_net","dii_buy","dii_sell","dii_net"]].rename(columns={
                 "date":"Date","fii_buy":"FII Buy (₹ Cr)","fii_sell":"FII Sell (₹ Cr)","fii_net":"FII Net (₹ Cr)",
                 "dii_buy":"DII Buy (₹ Cr)","dii_sell":"DII Sell (₹ Cr)","dii_net":"DII Net (₹ Cr)"
             })
-            st.dataframe(table.sort_values("Date", ascending=False), use_container_width=True, hide_index=True)
+            st.dataframe(table.iloc[::-1], use_container_width=True, hide_index=True)
             st.download_button("Download FII/DII CSV", table.to_csv(index=False), "fii_dii_history.csv", "text/csv")
-            st.caption("Each row represents one trading day. Values are in ₹ crore; weekends and market holidays are excluded. Showing the latest five available trading sessions.")
+            st.caption("Daily cash flows in ₹ crore. Totals cover only the dates shown.")
 
 with tabs[4]:
     st.subheader("Position sizing and risk")
@@ -1040,15 +1099,15 @@ with tabs[8]:
         st.session_state["portfolio_holdings"] = []
     with st.form("portfolio_add_holding", clear_on_submit=True):
         a, b, d = st.columns([2, 1, 1])
-        symbol = a.text_input("Yahoo Finance symbol", placeholder="RELIANCE.NS or AAPL")
+        symbol = a.text_input("Yahoo Finance symbol", placeholder="RELIANCE.NS or RELIANCE.BO")
         quantity = b.number_input("Quantity", min_value=0.0001, value=1.0, step=1.0)
         avg_cost = d.number_input("Average buy price", min_value=0.01, value=100.0, step=1.0)
         submitted = st.form_submit_button("Add holding")
         if submitted:
             ticker = symbol.strip().upper()
-            valid = bool(ticker) and len(ticker) <= 24 and all(ch.isalnum() or ch in ".-^=" for ch in ticker)
+            valid = ticker.endswith((".NS", ".BO")) and len(ticker) <= 24 and len(ticker)>3
             if not valid:
-                st.warning("Enter a valid symbol such as RELIANCE.NS or AAPL.")
+                st.warning("Use an INR-listed symbol ending in .NS or .BO.")
             else:
                 holdings = st.session_state["portfolio_holdings"]
                 old = next((x for x in holdings if x["Symbol"] == ticker), None)
@@ -1075,7 +1134,8 @@ with tabs[8]:
                          "Return %": pnl / invested * 100 if pd.notna(pnl) and invested else np.nan})
         pf = pd.DataFrame(rows)
         invested_total = pf["Invested"].sum()
-        value_total = pf["Market Value"].sum(min_count=1)
+        value_total = pf["Market Value"].sum(min_count=len(pf))
+        if pd.isna(value_total): st.warning("Missing quotes. Portfolio totals are unavailable.")
         pnl_total = value_total - invested_total if pd.notna(value_total) else np.nan
         m1, m2, m3, m4 = st.columns(4)
         m1.metric("Invested", f"₹{invested_total:,.2f}")
