@@ -33,7 +33,10 @@ if maintenance_mode:
     """, unsafe_allow_html=True)
     st.stop()
 
-st_autorefresh(interval=30_000, key="market_refresh")
+refresh_seconds = st.session_state.get("refresh_rate", 15)
+if refresh_seconds:
+    st_autorefresh(interval=refresh_seconds * 1000, key=f"market_refresh_{refresh_seconds}")
+refresh_label = f"Auto-refresh every {refresh_seconds}s" if refresh_seconds else "Auto-refresh paused"
 
 PLOT_BG = "#101C2C"
 import plotly.io as pio
@@ -98,7 +101,7 @@ small{{font-size:13px;color:#bdd0e4}}
 @media(max-width:650px){{header{{display:block;padding:15px}}aside{{display:flex;align-items:center;gap:8px;padding:0;background:none;border:0;margin-top:10px}}#clock,small{{font-size:11px}}svg{{opacity:.22}}}}
 </style>
 <header><svg viewBox="0 0 800 142" preserveAspectRatio="none" fill="none" stroke="url(#wave)" stroke-width="1"><defs><linearGradient id="wave"><stop stop-color="#48edd0" stop-opacity="0"/><stop offset=".48" stop-color="#48edd0"/><stop offset="1" stop-color="#8d99ff"/></linearGradient></defs>{waves}</svg>
-<section><strong><i></i> INDIA &amp; GLOBAL MARKETS</strong><h1>Rakesh Market Analysis</h1><small>Auto-refresh every 30s · Quotes may be delayed</small></section>
+<section><strong><i></i> INDIA &amp; GLOBAL MARKETS</strong><h1>Rakesh Market Analysis</h1><small>{refresh_label} · Quotes may be delayed</small></section>
 <aside><div id="clock"></div><small id="today"></small></aside></header>
 <script>
 (function () {{
@@ -120,8 +123,13 @@ small{{font-size:13px;color:#bdd0e4}}
 </script>
 """, height=145, scrolling=False)
 
-with st.expander("About market data & important limitations", expanded=False):
-    st.caption("Gold 22K is estimated from COMEX gold futures × USD/INR × 22/24 purity; silver is estimated at 999 fineness from COMEX silver futures. Values are indicative global-market conversions, not verified Indian IBJA/MCX/jeweller rates. They exclude local premiums, import duty, GST and making charges. Yahoo Finance supplies 5-minute interval data where available; the dashboard polls/cache-refreshes about every 30 seconds, not every second. The displayed refresh clock does not mean the underlying market quote changes every second.")
+details, speed = st.columns([3,1])
+with speed:
+    st.selectbox("Auto-refresh interval", [10, 15, 30, 60, 0], index=1, key="refresh_rate",
+                 format_func=lambda n: f"Refresh every {n}s" if n else "Pause auto-refresh",
+                 label_visibility="collapsed")
+with details.expander("About market data & important limitations", expanded=False):
+    st.caption("Gold 22K is estimated from COMEX gold futures × USD/INR × 22/24 purity; silver is estimated at 999 fineness from COMEX silver futures. Values are indicative global-market conversions, not verified Indian IBJA/MCX/jeweller rates. They exclude local premiums, import duty, GST and making charges. Yahoo Finance supplies 5-minute interval data where available; the refresh interval controls how often the page checks for updates. The displayed refresh clock does not mean the underlying market quote changes every second.")
     st.caption("Quote age uses the candle timestamp. Older quotes can reflect closed markets or delayed data.")
     st.info("Market prices use Yahoo Finance intraday data where available. It is unofficial, may be delayed or unavailable, and is not guaranteed exchange real-time data. This dashboard is for research and paper trading, not investment advice.")
 
@@ -145,7 +153,7 @@ QUOTE_FORMAT = {
     "Gold 22K (indicative)": ("₹", "/gram"), "Silver 999 (indicative)": ("₹", "/gram"),
 }
 
-@st.cache_data(ttl=25, show_spinner=False)
+@st.cache_data(ttl=9, show_spinner=False)
 def get_market_quotes():
     """Fetch all overview instruments together, with a short timeout."""
     try:
@@ -206,7 +214,7 @@ def rsi(series, n=14):
     return 100 - 100/(1+rs)
 
 
-@st.cache_data(ttl=25, show_spinner=False)
+@st.cache_data(ttl=9, show_spinner=False)
 def get_watchlist_quotes(tickers):
     """Fetch watchlist quotes in one batch; results may be delayed or unavailable."""
     if not tickers:
@@ -326,7 +334,7 @@ with refresh_col:
         get_market_quotes.clear()
         st.rerun()
 with status_col:
-    st.caption(f"Last page refresh: {datetime.now(ZoneInfo('Asia/Kolkata')):%I:%M:%S %p IST} · Automatic refresh interval: 30 seconds")
+    st.caption(f"Last page refresh: {datetime.now(ZoneInfo('Asia/Kolkata')):%I:%M:%S %p IST} · {refresh_label}")
 
 tabs = st.tabs(["Charts", "Compare", "Alerts", "Scanner", "Intraday", "FII / DII", "Risk", "Paper journal", "Watchlists", "Portfolio", "Trader Lab", "Resources"])
 
@@ -589,14 +597,14 @@ with tabs[1]:
 
 with tabs[2]:
     st.subheader("Price alerts")
-    st.caption("On-screen alerts for this session only. Checks run on page refresh, roughly every 30 seconds while open. Quotes can be delayed or from a previous session. No background notifications.")
+    st.caption("On-screen alerts for this session only. Checks run on page refresh, at your selected interval while open. Quotes can be delayed or from a previous session. No background notifications.")
     asset = st.selectbox("Market", list(symbols), key="alert_market")
     current = quotes.get(asset)
     if current:
         st.caption(f"Last available value · {current[0]:,.2f} {QUOTE_FORMAT.get(asset, ('',''))[1]} · {current[3]}")
     else:
         st.info("Quote unavailable. Alerts will wait for data.")
-    with st.form("alert_settings"):
+    with st.form("alert_settings_" + asset):
         rule = st.radio("Condition", ["At or above", "At or below"], horizontal=True)
         level = st.number_input("Target in displayed units", min_value=0.01, value=max(0.01,round(current[0],2)) if current else 1.0, step=0.01, key="level_"+asset)
         if st.form_submit_button("Add alert"):
@@ -1135,7 +1143,7 @@ with tabs[8]:
                 "Data status": status,
             })
         st.dataframe(pd.DataFrame(watchlist_rows), use_container_width=True, hide_index=True)
-        st.caption("Watchlist quotes use the existing Yahoo Finance source and may be delayed, stale or unavailable. The dashboard refreshes every 30 seconds; watchlist quotes are cached for up to 25 seconds.")
+        st.caption("Watchlist quotes use the existing Yahoo Finance source and may be delayed, stale or unavailable. Watchlist quotes are cached for up to 9 seconds.")
     else:
         st.info("This watchlist is empty. Add a ticker above to start tracking it.")
 
