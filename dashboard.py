@@ -34,9 +34,12 @@ if maintenance_mode:
     st.stop()
 
 refresh_seconds = st.session_state.get("refresh_rate", 15)
+refresh_epoch = st.session_state.get("refresh_epoch", 0)
+refresh_tick = 0
 if refresh_seconds:
-    st_autorefresh(interval=refresh_seconds * 1000, key=f"market_refresh_{refresh_seconds}")
-refresh_label = f"Auto-refresh every {refresh_seconds}s" if refresh_seconds else "Auto-refresh paused"
+    refresh_tick = st_autorefresh(interval=refresh_seconds * 1000, debounce=False,
+                                 key=f"market_refresh_{refresh_seconds}_{refresh_epoch}")
+refresh_label = f"Next refresh in {refresh_seconds}s" if refresh_seconds else "Auto-refresh paused"
 
 PLOT_BG = "#101C2C"
 import plotly.io as pio
@@ -97,14 +100,27 @@ i{{display:block;width:22px;height:18px;background:linear-gradient(90deg,#59e4c1
 h1{{margin:6px 0 4px;font-size:clamp(20px,3.1vw,39px);letter-spacing:-.045em;line-height:1.2}}
 aside{{padding:12px 17px;border-radius:12px;background:#081a30db;text-align:right;border:1px solid #345365}}
 small{{font-size:13px;color:#bdd0e4}}
+#countdown{{font-variant-numeric:tabular-nums;color:#73f3de;font-weight:600}}
 #clock{{font-size:19px;font-weight:600;font-variant-numeric:tabular-nums}}
 @media(max-width:650px){{header{{display:block;padding:15px}}aside{{display:flex;align-items:center;gap:8px;padding:0;background:none;border:0;margin-top:10px}}#clock,small{{font-size:11px}}svg{{opacity:.22}}}}
 </style>
 <header><svg viewBox="0 0 800 142" preserveAspectRatio="none" fill="none" stroke="url(#wave)" stroke-width="1"><defs><linearGradient id="wave"><stop stop-color="#48edd0" stop-opacity="0"/><stop offset=".48" stop-color="#48edd0"/><stop offset="1" stop-color="#8d99ff"/></linearGradient></defs>{waves}</svg>
-<section><strong><i></i> INDIA &amp; GLOBAL MARKETS</strong><h1>Rakesh Market Analysis</h1><small>{refresh_label} · Quotes may be delayed</small></section>
+<section><strong><i></i> INDIA &amp; GLOBAL MARKETS</strong><h1>Rakesh Market Analysis</h1><small><span role="timer" id="countdown" data-cycle="{refresh_epoch}-{refresh_tick}">{refresh_label}</span> · Quotes may be delayed</small></section>
 <aside><div id="clock"></div><small id="today"></small></aside></header>
 <script>
 (function () {{
+  const seconds = {refresh_seconds};
+  if (seconds > 0) {{
+    const timer = document.getElementById("countdown");
+    const deadline = Date.now() + seconds * 1000;
+    function countDown() {{
+      const ms = deadline - Date.now();
+      const left = Math.ceil(ms / 1000);
+      timer.textContent = left > 0 ? "Next refresh in " + left + "s" : "Refreshing…";
+      if (left > 0) setTimeout(countDown, ms - (left - 1) * 1000 + 5);
+    }}
+    countDown();
+  }}
   const clock = document.getElementById("clock");
   const dateFormatter = new Intl.DateTimeFormat("en-IN", {{
     timeZone:"Asia/Kolkata", weekday:"long", day:"2-digit", month:"short", year:"numeric"
@@ -331,10 +347,11 @@ render_market_group("Indicative metals &amp; currency", ["Gold 22K (indicative)"
 refresh_col, status_col = st.columns([1, 4])
 with refresh_col:
     if st.button("↻ Refresh data now", key="clear_market_data", use_container_width=True):
+        st.session_state["refresh_epoch"] = refresh_epoch + 1
         get_market_quotes.clear()
         st.rerun()
 with status_col:
-    st.caption(f"Last page refresh: {datetime.now(ZoneInfo('Asia/Kolkata')):%I:%M:%S %p IST} · {refresh_label}")
+    st.caption(f"Last page refresh: {datetime.now(ZoneInfo('Asia/Kolkata')):%I:%M:%S %p IST}")
 
 tabs = st.tabs(["Charts", "Compare", "Alerts", "Scanner", "Intraday", "FII / DII", "Risk", "Paper journal", "Watchlists", "Portfolio", "Trader Lab", "Resources"])
 
