@@ -35,88 +35,74 @@ if maintenance_mode:
 
 st_autorefresh(interval=30_000, key="market_refresh")
 
-# ---------- Fixed dark theme ----------
-is_day_theme = False
-PLOTLY_TEMPLATE = "plotly_dark"
-PLOT_BG = "#ffffff" if is_day_theme else "#101827"
+PLOT_BG = "#101C2C"
+import plotly.io as pio
+PLOTLY_TEMPLATE = go.layout.Template(pio.templates["plotly_dark"])
+PLOTLY_TEMPLATE.layout.update(
+    colorway=["#50dfc3", "#ffca79", "#999aff", "#68c2ff", "#ff8296"],
+    font=dict(color="#d9e6f7"), hoverlabel=dict(bgcolor="#182e42"),
+    xaxis=dict(gridcolor="#213348"), yaxis=dict(gridcolor="#213348")
+)
 
-# ---------- Full dashboard theme tokens ----------
-if is_day_theme:
-    app_bg, surface_bg, sidebar_bg = "#f4f7fb", "#ffffff", "#eaf0f7"
-    border_color, text_color, muted_color = "#d6dfeb", "#172338", "#586a82"
-    hero_bg = "linear-gradient(115deg,#e3edfb 0%,#f8fbff 58%,#e4f3ef 100%)"
-    hero_border, hero_title, hero_sub, accent_color = "#c5d5e8", "#14243b", "#52657e", "#1769aa"
-    metric_bg = "linear-gradient(145deg,#ffffff,#f4f7fc)"
-    input_bg, hover_bg = "#ffffff", "#e8f0fa"
-else:
-    app_bg, surface_bg, sidebar_bg = "#0b1020", "#101827", "#10182b"
-    border_color, text_color, muted_color = "#263650", "#d9e6f5", "#91a3bb"
-    hero_bg = "linear-gradient(115deg,#152744 0%,#101b30 58%,#102a35 100%)"
-    hero_border, hero_title, hero_sub, accent_color = "#2a4261", "#f2f6fc", "#b5c5d9", "#7dd3fc"
-    metric_bg = "linear-gradient(145deg,#151f34,#111a2b)"
-    input_bg, hover_bg = "#111c30", "#1b2a42"
-
-st.markdown(f"""
+st.markdown("""
 <style>
-  :root {{ color-scheme: {"light" if is_day_theme else "dark"}; --background-color: {app_bg}; --secondary-background-color: {surface_bg}; --text-color: {text_color}; --primary-color: {accent_color}; }}
-  html, body, [data-testid="stApp"], [data-testid="stAppViewContainer"], [data-testid="stMain"], [data-testid="stMainBlockContainer"], [data-testid="stHeader"], [data-testid="stBottom"] {{ background: {app_bg} !important; color: {text_color} !important; }}
-  .block-container {{ max-width: 1480px; padding-top: 1.1rem; padding-bottom: 2.5rem; }}
-  [data-testid="stHeader"] {{ background: {app_bg} !important; }}
-  [data-testid="stSidebar"], [data-testid="stSidebar"] > div {{ background: {sidebar_bg} !important; border-right: 1px solid {border_color}; }}
-  [data-testid="stVerticalBlock"], [data-testid="stHorizontalBlock"] {{ color: {text_color}; }}
-  h1, h2, h3, h4, h5, p, label, li, span, small, strong, em, [data-testid="stMarkdownContainer"], [data-testid="stCaptionContainer"] {{ color: {text_color}; }}
-  h1 {{ font-size: clamp(1.7rem, 3vw, 2.35rem) !important; }}
-  [data-testid="stCaptionContainer"], .section-note {{ color: {muted_color} !important; }}
-  [data-testid="stMetric"] {{ background: {metric_bg} !important; border: 1px solid {border_color}; border-radius: 14px; padding: 14px 16px; min-height: 112px; }}
-  [data-testid="stMetricLabel"] {{ color: {muted_color} !important; }}
-  [data-testid="stMetricValue"] {{ color: {text_color} !important; }}
-  [data-testid="stMetricDelta"] {{ font-size: .82rem; }}
-  [data-testid="stTabs"] button[role="tab"] {{ color: {muted_color} !important; }}
-  [data-testid="stTabs"] button[aria-selected="true"] {{ color: {accent_color} !important; }}
-  [data-testid="stTabs"] [data-baseweb="tab-highlight"] {{ background: {accent_color} !important; }}
-  .hero {{ background: {hero_bg}; border: 1px solid {hero_border}; border-radius: 18px; padding: 1.15rem 1.35rem; margin: .15rem 0 1.1rem; }}
-  .hero-kicker {{ color:{accent_color}; text-transform:uppercase; letter-spacing:.13em; font-size:.72rem; font-weight:700; }}
-  .hero-title {{ color:{hero_title}; font-size:1.55rem; font-weight:750; margin:.2rem 0; }}
-  .hero-sub {{ color:{hero_sub}; font-size:.9rem; }}
-  .market-heading {{ color:{text_color}; font-size:1rem; font-weight:700; margin:.85rem 0 .45rem; }}
-  .market-icon {{ font-size:.78rem; line-height:1; vertical-align:middle; display:inline-block; }}
-  [data-testid="stTextInput"] input, [data-testid="stNumberInput"] input, [data-testid="stDateInput"] input, [data-testid="stTimeInput"] input, [data-testid="stTextArea"] textarea, [data-testid="stSelectbox"] [data-baseweb="select"] > div, [data-testid="stMultiSelect"] [data-baseweb="select"] > div {{ background: {input_bg} !important; color: {text_color} !important; border-color: {border_color} !important; }}
-  [data-baseweb="popover"], [data-baseweb="menu"], [role="listbox"], [data-baseweb="select"] [role="option"] {{ background: {surface_bg} !important; color: {text_color} !important; }}
-  [data-baseweb="select"] [role="option"]:hover {{ background: {hover_bg} !important; }}
-  [data-testid="stExpander"], [data-testid="stForm"], [data-testid="stAlert"], [data-testid="stDataFrame"], [data-testid="stTable"] {{ background: {surface_bg}; border-color: {border_color} !important; }}
-  [data-testid="stDataFrame"] {{ border:1px solid {border_color}; border-radius:12px; overflow:hidden; }}
-  [data-testid="stButton"] button, [data-testid="stDownloadButton"] button {{ border-radius:10px; border-color:{border_color}; }}
-  [data-testid="stToggle"] {{ justify-content:flex-end; }}
-  hr {{ border-color:{border_color}; }}
-  a {{ color:{accent_color} !important; }}
-  [data-testid="stCode"], pre, code {{ background: {surface_bg}; color: {text_color}; }}
-  [data-testid="stMetricDelta"] span, [data-testid="stMetricDelta"] div {{color:inherit !important;}}
-  [data-testid="stButton"] button, [data-testid="stDownloadButton"] button {{background:#20334b !important;color:#fff !important;}}
-  [data-testid="stAlert"] p {{color:#172338 !important;}}
+[data-testid="stMainBlockContainer"] {max-width:1480px;padding:4rem 4% 3rem}
+[data-testid="stMain"] {background:radial-gradient(ellipse 90% 520px at 65% 0,#102335,transparent),#080f1b;color:#eaf2fc}
+[data-testid="stHeader"] {background:#080f1bf5}
+[data-testid="stMetric"],[data-testid="stForm"],[data-testid="stPlotlyChart"] {background:#101c2c;border:1px solid #223449;border-radius:16px;padding:16px}
+[data-testid="stExpander"] details {background:#0e1929;border:1px solid #23344a;border-radius:12px}
+[data-testid="stTabs"] [role="tablist"] {gap:.4rem;height:auto;padding:6px;background:#101c2c;border-radius:12px}
+[data-testid="stTabs"] button[role="tab"] {padding:0 13px;color:#b5c5da;border-radius:8px;height:39px}
+[data-testid="stTabs"] button[aria-selected="true"] {background:#183e42;color:#75f6da}
+[data-baseweb="tab-highlight"],[data-baseweb="tab-border"] {display:none}
+[data-testid="stButton"] button,[data-testid="stDownloadButton"] button {border-radius:10px;border-color:#325066;background:#15293d;color:#e4f8ff}
+[data-testid="stButton"] button:hover,[data-testid="stDownloadButton"] button:hover {border-color:#50dfc3;color:#72f9da}
+.st-key-load_chart button {background:#50dfc3!important;color:#08212b!important}
+.section-note,[data-testid="stCaptionContainer"] {color:#a3b5cb;font-size:.88rem}
+h3 {letter-spacing:-.035em}
+.market-heading {display:flex;align-items:center;gap:10px;font-size:1.05rem;font-weight:650;margin:4px 0 12px}
+.market-heading:before {content:"";width:4px;height:17px;border-radius:3px;background:var(--accent)}
+.market-heading:after {content:"";height:1px;background:#203146;flex:1}
+.quotes {display:grid;grid-template-columns:repeat(var(--cols),minmax(0,1fr));gap:14px}
+.quote {position:relative;border-radius:16px;background:linear-gradient(120deg,#132235,#0e1929);border:1px solid #25374d;padding:17px 19px;font-variant-numeric:tabular-nums;transition:border-color .2s}
+.quote:hover {border-color:var(--accent)}
+.qname {font-weight:650;font-size:.8rem;color:#bfd0e4;letter-spacing:.045em}
+.qprice {font-size:clamp(1.35rem,2.1vw,2rem);line-height:1.4;letter-spacing:-.04em;font-weight:650;margin:5px 0}
+.qprice small,.qtime {font-size:.74rem;font-weight:400;color:#97acc5;letter-spacing:0}
+.qmove {display:flex;gap:8px;align-items:center;flex-wrap:wrap;color:var(--move);font-size:.85rem;font-weight:550}
+.qmove b {border-radius:7px;background:color-mix(in srgb,var(--move) 12%,transparent);padding:3px 7px}
+.qtime {margin-top:10px}
+.quote img {position:absolute;right:16px;bottom:9px;width:29%;max-width:140px;height:34px}
+@media(max-width:1100px){.quote img{position:static;display:block;width:100%;max-width:none;margin-top:10px;height:32px}}
+@media(max-width:850px){.quotes {grid-template-columns:repeat(2,minmax(0,1fr));gap:9px}.quote{padding:13px}.qmove{font-size:.76rem;gap:4px}.qname{font-size:.73rem}}
+@media(max-width:380px){.quotes{grid-template-columns:1fr}}
 </style>
-""", unsafe_allow_html=True)
+""",unsafe_allow_html=True)
 
-# Live clock runs inside its own browser frame, so it updates every second
-# without rerunning the dashboard or changing the 30-second market refresh.
+waves = "".join(
+    f'<path d="M0 {105+i*3} C180 {175-i*5} 240 {-60+i*7} 425 {60+i*3} S680 {90-i*6} 800 {8+i*4}" />'
+    for i in range(25)
+)
 components.html(f"""
-<div class="hero">
-  <div class="hero-kicker">Personal market terminal · India</div>
-  <div class="hero-title">📈 Rakesh Market Analysis</div>
-  <div class="hero-sub"><span id="india-live-clock">Loading India time…</span> IST &nbsp;|&nbsp; Market data refreshes every 30 seconds</div>
-</div>
 <style>
-  html, body {{ margin:0; padding:0; background:transparent; }}
-  .hero {{ background:{hero_bg}; border:1px solid {hero_border}; border-radius:18px;
-           padding:1.15rem 1.35rem; margin:.15rem 0 1.1rem;
-           font-family:Arial,sans-serif; box-sizing:border-box; }}
-  .hero-kicker {{ color:{accent_color}; text-transform:uppercase; letter-spacing:.13em;
-                  font-size:.72rem; font-weight:700; }}
-  .hero-title {{ color:{hero_title}; font-size:1.55rem; font-weight:750; margin:.2rem 0; }}
-  .hero-sub {{ color:{hero_sub}; font-size:.9rem; }}
+body{{margin:0;font-family:system-ui,sans-serif;color:#f3fbff}}
+header{{position:relative;overflow:hidden;box-sizing:border-box;height:142px;border-radius:20px;border:1px solid #245061;background:linear-gradient(110deg,#122639,#113343 58%,#142448);display:flex;align-items:center;justify-content:space-between;padding:0 3%}}
+svg{{position:absolute;right:0;width:65%;height:100%;opacity:.53}}
+section,aside{{position:relative}}
+strong{{display:flex;align-items:center;gap:9px;color:#73f3de;letter-spacing:.17em;font-size:11px}}
+i{{display:block;width:22px;height:18px;background:linear-gradient(90deg,#59e4c1,#87c6ff);clip-path:polygon(0 60%,23% 60%,23% 100%,0 100%,0 60%,38% 60%,38% 30%,61% 30%,61% 100%,38% 100%,38% 60%,76% 60%,76% 0,100% 0,100% 100%,76% 100%,76% 60%)}}
+h1{{margin:6px 0 4px;font-size:clamp(20px,3.1vw,39px);letter-spacing:-.045em;line-height:1.2}}
+aside{{padding:12px 17px;border-radius:12px;background:#081a30db;text-align:right;border:1px solid #345365}}
+small{{font-size:13px;color:#bdd0e4}}
+#clock{{font-size:19px;font-weight:600;font-variant-numeric:tabular-nums}}
+@media(max-width:650px){{header{{display:block;padding:15px}}aside{{display:flex;align-items:center;gap:8px;padding:0;background:none;border:0;margin-top:10px}}#clock,small{{font-size:11px}}svg{{opacity:.22}}}}
 </style>
+<header><svg viewBox="0 0 800 142" preserveAspectRatio="none" fill="none" stroke="url(#wave)" stroke-width="1"><defs><linearGradient id="wave"><stop stop-color="#48edd0" stop-opacity="0"/><stop offset=".48" stop-color="#48edd0"/><stop offset="1" stop-color="#8d99ff"/></linearGradient></defs>{waves}</svg>
+<section><strong><i></i> INDIA &amp; GLOBAL MARKETS</strong><h1>Rakesh Market Analysis</h1><small>Auto-refresh every 30s · Quotes may be delayed</small></section>
+<aside><div id="clock"></div><small id="today"></small></aside></header>
 <script>
 (function () {{
-  const clock = document.getElementById("india-live-clock");
+  const clock = document.getElementById("clock");
   const dateFormatter = new Intl.DateTimeFormat("en-IN", {{
     timeZone:"Asia/Kolkata", weekday:"long", day:"2-digit", month:"short", year:"numeric"
   }});
@@ -125,7 +111,8 @@ components.html(f"""
   }});
   function updateIndiaClock() {{
     const now = new Date();
-    clock.textContent = dateFormatter.format(now) + " · " + timeFormatter.format(now);
+    clock.textContent = timeFormatter.format(now) + " IST";
+    document.getElementById("today").textContent = dateFormatter.format(now);
   }}
   updateIndiaClock();
   setInterval(updateIndiaClock, 1000);
@@ -134,6 +121,7 @@ components.html(f"""
 """, height=145, scrolling=False)
 
 with st.expander("About market data & important limitations", expanded=False):
+    st.caption("Gold 22K is estimated from COMEX gold futures × USD/INR × 22/24 purity; silver is estimated at 999 fineness from COMEX silver futures. Values are indicative global-market conversions, not verified Indian IBJA/MCX/jeweller rates. They exclude local premiums, import duty, GST and making charges. Yahoo Finance supplies 5-minute interval data where available; the dashboard polls/cache-refreshes about every 30 seconds, not every second. The displayed refresh clock does not mean the underlying market quote changes every second.")
     st.info("Market prices use Yahoo Finance intraday data where available. It is unofficial, may be delayed or unavailable, and is not guaranteed exchange real-time data. This dashboard is for research and paper trading, not investment advice.")
 
 @st.cache_data(ttl=30, show_spinner=False)
@@ -180,7 +168,7 @@ def get_market_quotes():
                     latest_day = close.index[-1].date()
                     prior = close[close.index.date < latest_day]
                     previous = float(prior.iloc[-1]) if not prior.empty else float(close.iloc[-2])
-                    quotes[name] = (latest, latest - previous, ((latest / previous) - 1) * 100 if previous else 0, close.index[-1], previous)
+                    quotes[name] = (latest, latest - previous, ((latest / previous) - 1) * 100 if previous else 0, close.index[-1], previous, close.tail(60).tolist())
                 else:
                     quotes[name] = None
             except Exception:
@@ -281,32 +269,41 @@ def ticker_currency(ticker):
         return ""
     return "$"
 
-st.subheader("Market overview")
-st.markdown('<div class="section-note">A quick snapshot of Indian indices, US benchmarks and key macro indicators.</div>', unsafe_allow_html=True)
 with st.spinner("Updating market prices..."):
     quotes = get_market_quotes()
 
-def render_market_group(title, names, columns=4):
-    st.markdown(f'<div class="market-heading">{title}</div>', unsafe_allow_html=True)
-    cols = st.columns(columns)
-    for i, name in enumerate(names):
+from base64 import b64encode
+from html import escape
+
+def spark(values, color):
+    if len(values) < 2 or not np.isfinite(values).all():
+        return ""
+    low, high = min(values), max(values)
+    points = " ".join(f"{i*140/(len(values)-1):.1f},{35-30*(v-low)/(high-low):.1f}" if high>low else f"{i*140/(len(values)-1):.1f},20" for i,v in enumerate(values))
+    svg = f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 140 40" preserveAspectRatio="none"><defs><linearGradient id="g" x2="0" y2="1"><stop stop-color="{color}" stop-opacity=".25"/><stop offset="1" stop-color="{color}" stop-opacity="0"/></linearGradient></defs><polygon points="0,40 {points} 140,40" fill="url(#g)"/><polyline points="{points}" stroke="{color}" stroke-width="1.7" fill="none" stroke-linejoin="round"/></svg>'
+    return f'<img alt="Recent price trend" title="Last {len(values)} available 5-minute closes" src="data:image/svg+xml;base64,{b64encode(svg.encode()).decode()}">'
+
+def render_market_group(title, names, accent):
+    cards = []
+    for name in names:
         q = quotes.get(name)
-        prefix, suffix = QUOTE_FORMAT.get(name, ("", ""))
-        with cols[i % columns]:
-            if q:
-                value = f"{prefix}{q[0]:,.2f}" + (f" {suffix}" if suffix else "")
-                delta = f"{q[1]:+,.2f} ({q[2]:+.2f}%)"
-                st.caption(q[3].tz_convert("Asia/Kolkata").strftime("Quote · %d %b %H:%M IST") if q[3].tzinfo else str(q[3]))
-                st.metric(name, value, delta)
-            else:
-                st.metric(name, "Unavailable")
+        prefix, suffix = QUOTE_FORMAT.get(name, ("₹" if name=="USD/INR" else "", ""))
+        label = escape(name.replace(" (indicative)", ""))
+        body = '<div class="qprice">Unavailable</div><div class="qtime">No recent quote</div>'
+        if q:
+            color, arrow = ("#55e0b5","▲") if q[1]>0 else ("#ff8796","▼") if q[1]<0 else ("#adc1da","•")
+            stamp = q[3].tz_convert("Asia/Kolkata").strftime("%d %b · %H:%M IST") if q[3].tzinfo else str(q[3])
+            chart = spark(q[5], color) if len(q)>5 else ""
+            body = (f'<div class="qprice">{prefix}{q[0]:,.2f} <small>{suffix}</small></div>'
+                    f'<div class="qmove" style="--move:{color}"><b>{arrow} {abs(q[2]):.2f}%</b> {q[1]:+,.2f}</div>'
+                    f'<div class="qtime">{escape(stamp)}</div>{chart}')
+        cards.append(f'<div class="quote"><div class="qname">{label}</div>{body}</div>')
+    st.markdown(f'<div style="--accent:{accent}"><div class="market-heading">{title}</div><div class="quotes" style="--cols:{len(names)}">{"".join(cards)}</div></div>', unsafe_allow_html=True)
 
+render_market_group("Indian markets", ["NIFTY 50", "SENSEX", "NIFTY BANK", "INDIA VIX"], "#50dfc3")
+render_market_group("US indices", ["S&P 500", "NASDAQ", "DOW JONES"], "#91a5ff")
+render_market_group("Indicative metals &amp; currency", ["Gold 22K (indicative)", "Silver 999 (indicative)", "USD/INR"], "#ffca79")
 
-render_market_group('<span class="market-icon">🇮🇳</span> Indian markets', ["NIFTY 50", "SENSEX", "NIFTY BANK", "INDIA VIX"])
-render_market_group('<span class="market-icon">🇺🇸</span> US market indices', ["S&P 500", "NASDAQ", "DOW JONES"], columns=3)
-render_market_group('<span class="market-icon">🥇</span> Precious metals · indicative INR per gram', ["Gold 22K (indicative)", "Silver 999 (indicative)"], columns=2)
-render_market_group('<span class="market-icon">💱</span> Currency', ["USD/INR"], columns=1)
-st.caption("Gold 22K is estimated from COMEX gold futures × USD/INR × 22/24 purity; silver is estimated at 999 fineness from COMEX silver futures. Values are indicative global-market conversions, not verified Indian IBJA/MCX/jeweller rates. They exclude local premiums, import duty, GST and making charges. Yahoo Finance supplies 5-minute interval data where available; the dashboard polls/cache-refreshes about every 30 seconds, not every second. The displayed refresh clock does not mean the underlying market quote changes every second.")
 refresh_col, status_col = st.columns([1, 4])
 with refresh_col:
     if st.button("↻ Refresh data now", key="clear_market_data", use_container_width=True):
@@ -315,7 +312,7 @@ with refresh_col:
 with status_col:
     st.caption(f"Last page refresh: {datetime.now(ZoneInfo('Asia/Kolkata')):%I:%M:%S %p IST} · Automatic refresh interval: 30 seconds")
 
-tabs = st.tabs(["📊 Charts", "🔎 Stock scanner", "⚡ Intraday toolkit", "🏦 FII / DII", "🛡️ Risk calculator", "📝 Paper journal", "🔗 Resources", "⭐ Watchlists", "💼 Portfolio", "🧠 Trader Lab"])
+tabs = st.tabs(["Charts", "Stock scanner", "Intraday toolkit", "FII / DII", "Risk calculator", "Paper journal", "Resources", "Watchlists", "Portfolio", "Trader Lab"])
 
 with tabs[0]:
     st.subheader("Price charts")
@@ -505,7 +502,7 @@ with tabs[0]:
 
 
             fig.update_layout(height=480, xaxis_rangeslider_visible=False, template=PLOTLY_TEMPLATE, paper_bgcolor=PLOT_BG, plot_bgcolor=PLOT_BG, yaxis_tickprefix=chart_currency, margin=dict(l=12,r=12,t=35,b=12), legend=dict(orientation="h", y=1.02))
-            st.plotly_chart(fig, use_container_width=True)
+            st.plotly_chart(fig, use_container_width=True, theme=None)
             c1,c2 = st.columns(2)
             with c1: st.line_chart(rsi(d.Close).rename("RSI 14"))
             with c2:
@@ -642,12 +639,12 @@ with tabs[2]:
             template=PLOTLY_TEMPLATE, paper_bgcolor=PLOT_BG, plot_bgcolor=PLOT_BG,
             legend_orientation="h"
         )
-        st.plotly_chart(price_fig, use_container_width=True)
+        st.plotly_chart(price_fig, use_container_width=True, theme=None)
 
         volume_fig = go.Figure(go.Bar(x=intraday.index, y=volume, name="Volume"))
         volume_fig.update_layout(height=190, title="Intraday volume", template=PLOTLY_TEMPLATE,
                                  paper_bgcolor=PLOT_BG, plot_bgcolor=PLOT_BG, xaxis_title="Time", yaxis_title="Volume")
-        st.plotly_chart(volume_fig, use_container_width=True)
+        st.plotly_chart(volume_fig, use_container_width=True, theme=None)
 
         st.markdown("**Intraday reference levels**")
         levels = pd.DataFrame([{
@@ -1117,7 +1114,7 @@ with tabs[8]:
         if not alloc.empty and alloc["Market Value"].sum() > 0:
             fig_alloc = go.Figure(go.Pie(labels=alloc["Symbol"], values=alloc["Market Value"], hole=0.62))
             fig_alloc.update_layout(title="Portfolio allocation", height=350, template=PLOTLY_TEMPLATE, paper_bgcolor=PLOT_BG, plot_bgcolor=PLOT_BG)
-            st.plotly_chart(fig_alloc, use_container_width=True)
+            st.plotly_chart(fig_alloc, use_container_width=True, theme=None)
         remove = st.selectbox("Remove holding", ["Select"] + [x["Symbol"] for x in holdings], key="portfolio_remove")
         if st.button("Remove selected holding", key="portfolio_remove_btn", disabled=remove == "Select"):
             st.session_state["portfolio_holdings"] = [x for x in holdings if x["Symbol"] != remove]
