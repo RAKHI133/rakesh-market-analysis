@@ -388,17 +388,26 @@ span{{padding:0 20px;white-space:nowrap;border-right:1px solid #324256}}
 b{{margin:0 7px;color:#f0f6ff}}em{{font-style:normal}}
 @keyframes scroll{{to{{transform:translateX(-50%)}}}}
 section:hover div, .still div{{animation-play-state:paused}}
-.still section{{overflow-x:auto;scrollbar-width:thin}}.still div{{animation:none}}.still article+article{{display:none}}
+.still section{{overflow-x:auto;scrollbar-width:thin}}.still div{{animation:none}}
 </style>
 <main><button aria-label="Pause ticker">Ⅱ Pause</button><section><div><article>{tape}</article><article aria-hidden="true">{tape}</article></div></section></main>
 <script>
 const main=document.querySelector("main"), btn=document.querySelector("button");
+const viewport=main.querySelector("section"), belt=main.querySelector("div");
+belt.style.animationDelay=-(Date.now()%68000)+"ms";
 function toggleTicker(still){{
+ const width=belt.scrollWidth/2;
+ const offset=viewport.getBoundingClientRect().left-belt.getBoundingClientRect().left;
  main.classList.toggle("still",still);
+ if(still) viewport.scrollLeft=Math.max(0,offset);
+ else {{
+   viewport.scrollLeft=0;
+   belt.style.animationDelay=-(offset%width)/width*68+"s";
+ }}
  btn.textContent=still?"▶ Play":"Ⅱ Pause";
  btn.setAttribute("aria-label",still?"Play ticker":"Pause ticker");
 }}
-toggleTicker(matchMedia("(prefers-reduced-motion: reduce)").matches);
+if(matchMedia("(prefers-reduced-motion: reduce)").matches) toggleTicker(true);
 btn.onclick=()=>toggleTicker(!main.classList.contains("still"));
 </script>""", height=48, scrolling=False)
 
