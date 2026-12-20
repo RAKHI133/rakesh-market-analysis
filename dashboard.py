@@ -72,7 +72,7 @@ h3 {letter-spacing:-.035em}
 .qmove {display:flex;gap:8px;align-items:center;flex-wrap:wrap;color:var(--move);font-size:.85rem;font-weight:550}
 .qmove b {border-radius:7px;background:color-mix(in srgb,var(--move) 12%,transparent);padding:3px 7px}
 .qtime {margin-top:10px}
-.quote img {position:absolute;right:16px;bottom:9px;width:29%;max-width:140px;height:34px}
+.quote img {position:absolute;right:16px;bottom:12px;width:26%;max-width:140px;height:34px}
 @media(max-width:1100px){.quote img{position:static;display:block;width:100%;max-width:none;margin-top:10px;height:32px}}
 @media(max-width:850px){.quotes {grid-template-columns:repeat(2,minmax(0,1fr));gap:9px}.quote{padding:13px}.qmove{font-size:.76rem;gap:4px}.qname{font-size:.73rem}}
 @media(max-width:380px){.quotes{grid-template-columns:1fr}}
@@ -122,12 +122,13 @@ small{{font-size:13px;color:#bdd0e4}}
 
 with st.expander("About market data & important limitations", expanded=False):
     st.caption("Gold 22K is estimated from COMEX gold futures × USD/INR × 22/24 purity; silver is estimated at 999 fineness from COMEX silver futures. Values are indicative global-market conversions, not verified Indian IBJA/MCX/jeweller rates. They exclude local premiums, import duty, GST and making charges. Yahoo Finance supplies 5-minute interval data where available; the dashboard polls/cache-refreshes about every 30 seconds, not every second. The displayed refresh clock does not mean the underlying market quote changes every second.")
+    st.caption("Quote age uses the candle timestamp. Older quotes can reflect closed markets or delayed data.")
     st.info("Market prices use Yahoo Finance intraday data where available. It is unofficial, may be delayed or unavailable, and is not guaranteed exchange real-time data. This dashboard is for research and paper trading, not investment advice.")
 
 @st.cache_data(ttl=30, show_spinner=False)
 def get_history(symbol, period="6mo", interval="1d"):
     try:
-        data = yf.Ticker(symbol).history(period=period, interval=interval, auto_adjust=True)
+        data = yf.Ticker(symbol).history(period=period, interval=interval, auto_adjust=True, timeout=8)
         return data.dropna(how="all") if data is not None else pd.DataFrame()
     except Exception:
         return pd.DataFrame()
@@ -275,6 +276,17 @@ with st.spinner("Updating market prices..."):
 from base64 import b64encode
 from html import escape
 
+def alert_met(price, rule, level):
+    return price >= level if rule == "At or above" else price <= level
+
+alerts = st.session_state.setdefault("quote_alerts", [])
+for asset, rule, level in alerts:
+    quote = quotes.get(asset)
+    if quote and alert_met(quote[0], rule, level):
+        stamp = quote[3].tz_convert("Asia/Kolkata").strftime("%d %b %H:%M IST") if quote[3].tzinfo else str(quote[3])
+        st.warning(f"{asset} · {quote[0]:,.2f} is {rule.lower()} {level:,.2f} · Quote from {stamp}")
+
+
 def spark(values, color):
     if len(values) < 2 or not np.isfinite(values).all():
         return ""
@@ -293,6 +305,10 @@ def render_market_group(title, names, accent):
         if q:
             color, arrow = ("#55e0b5","▲") if q[1]>0 else ("#ff8796","▼") if q[1]<0 else ("#adc1da","•")
             stamp = q[3].tz_convert("Asia/Kolkata").strftime("%d %b · %H:%M IST") if q[3].tzinfo else str(q[3])
+            if q[3].tzinfo:
+                age = (pd.Timestamp.now(tz="UTC") - q[3]).total_seconds()
+                if age >= 900:
+                    stamp += " · 15m+" if age < 3600 else f" · {int(age//3600)}h old"
             chart = spark(q[5], color) if len(q)>5 else ""
             body = (f'<div class="qprice">{prefix}{q[0]:,.2f} <small>{suffix}</small></div>'
                     f'<div class="qmove" style="--move:{color}"><b>{arrow} {abs(q[2]):.2f}%</b> {q[1]:+,.2f}</div>'
@@ -307,12 +323,12 @@ render_market_group("Indicative metals &amp; currency", ["Gold 22K (indicative)"
 refresh_col, status_col = st.columns([1, 4])
 with refresh_col:
     if st.button("↻ Refresh data now", key="clear_market_data", use_container_width=True):
-        st.cache_data.clear()
+        get_market_quotes.clear()
         st.rerun()
 with status_col:
     st.caption(f"Last page refresh: {datetime.now(ZoneInfo('Asia/Kolkata')):%I:%M:%S %p IST} · Automatic refresh interval: 30 seconds")
 
-tabs = st.tabs(["Charts", "Stock scanner", "Intraday toolkit", "FII / DII", "Risk calculator", "Paper journal", "Resources", "Watchlists", "Portfolio", "Trader Lab"])
+tabs = st.tabs(["Charts", "Compare", "Alerts", "Scanner", "Intraday", "FII / DII", "Risk", "Paper journal", "Watchlists", "Portfolio", "Trader Lab", "Resources"])
 
 with tabs[0]:
     st.subheader("Price charts")
@@ -475,12 +491,11 @@ with tabs[0]:
 
     chart_key = (chart_symbol, period, interval)
     if st.button("Load chart", key="load_chart"):
-        with st.spinner("Loading chart data..."):
-            chart_frame = get_history(*chart_key)
-        st.session_state["chart_data"] = (chart_key, chart_frame)
-    saved_chart = st.session_state.get("chart_data")
-    if saved_chart and saved_chart[0] == chart_key:
-        d = saved_chart[1].copy()
+        st.session_state["loaded_chart"] = chart_key
+    if st.session_state.get("loaded_chart") == chart_key:
+        d = get_history(*chart_key).copy()
+        if not d.empty:
+            st.caption(f"Latest candle · {d.index[-1]} · Rechecked on refresh with a 30-second cache.")
         if d.empty:
             st.info("No chart data returned. Try another instrument or period.")
         else:
@@ -510,7 +525,101 @@ with tabs[0]:
     else:
         st.info("Choose an instrument and click Load chart to retrieve its data.")
 
+def aligned_closes(series):
+    frame = pd.concat(series, axis=1).sort_index()
+    return frame.replace([np.inf, -np.inf], np.nan).dropna().loc[lambda x: (x > 0).all(axis=1)]
+
+def comparison_stats(frame):
+    returns = (frame / frame.iloc[0] - 1) * 100
+    dips = (frame / frame.cummax() - 1) * 100
+    summary = pd.DataFrame({
+        "Return (%)": returns.iloc[-1],
+        "Max drawdown (%)": dips.min(),
+        "First close": frame.iloc[0],
+        "Last close": frame.iloc[-1],
+    }).rename_axis("Instrument").reset_index()
+    return returns, summary
+
 with tabs[1]:
+    st.subheader("Compare performance")
+    st.caption("Compare 2–5 instruments from the same starting date. Each line starts at 0%.")
+    options = {name.split(" · ")[0]: code for name,code in chart_symbols.items()}
+    with st.form("comparison_settings"):
+        selection = st.multiselect("Instruments", list(options), default=["NIFTY 50","NIFTY BANK","SENSEX"], max_selections=5)
+        horizon = st.selectbox("Lookback", ["1mo","3mo","6mo","1y","2y"], index=1)
+        run_compare = st.form_submit_button("Compare performance")
+    if run_compare:
+        st.session_state.pop("comparison_result", None)
+        if len(selection) < 2:
+            st.warning("Select at least two instruments.")
+        else:
+            series = {}
+            with st.spinner("Aligning daily closes…"):
+                for name in selection:
+                    data = get_history(options[name], horizon, "1d")
+                    if not data.empty and "Close" in data:
+                        close = data["Close"].dropna().copy()
+                        close.index = pd.to_datetime(close.index).tz_localize(None).normalize()
+                        if len(close) >= 2:
+                            series[name] = close[~close.index.duplicated(keep="last")]
+            missing = [name for name in selection if name not in series]
+            if missing:
+                st.warning("Insufficient history for " + ", ".join(missing) + ". Try another period or remove the instrument.")
+            else:
+                frame = aligned_closes(series)
+                if len(frame) < 2:
+                    st.warning("Fewer than two common trading dates. Try a longer period.")
+                else:
+                    st.session_state["comparison_result"] = frame
+    frame = st.session_state.get("comparison_result")
+    if frame is not None:
+        changes, summary = comparison_stats(frame)
+        st.caption(f"{frame.index[0]:%d %b %Y} – {frame.index[-1]:%d %b %Y} · {len(frame)} shared dates · Adjusted daily prices in native units, without currency conversion. The latest day may be incomplete.")
+        fig_compare = go.Figure()
+        for label in changes:
+            fig_compare.add_scatter(x=changes.index, y=changes[label], name=label, mode="lines",
+                                    hovertemplate="%{y:+.2f}%<extra>%{fullData.name}</extra>")
+        fig_compare.update_layout(template=PLOTLY_TEMPLATE, paper_bgcolor=PLOT_BG, plot_bgcolor=PLOT_BG,
+                                  hovermode="x unified", height=400, margin=dict(l=10,r=15,t=30,b=10),
+                                  legend=dict(orientation="h"), yaxis_ticksuffix="%")
+        st.plotly_chart(fig_compare, use_container_width=True, theme=None)
+        st.dataframe(summary.round(2), hide_index=True, use_container_width=True)
+        st.caption("Max drawdown is the largest percentage drop from an earlier peak on the shared dates.")
+        st.download_button("Download comparison CSV", changes.round(4).to_csv(index_label="Date"), "returns_percent.csv", "text/csv")
+
+with tabs[2]:
+    st.subheader("Price alerts")
+    st.caption("On-screen alerts for this session only. Checks run on page refresh, roughly every 30 seconds while open. Quotes can be delayed or from a previous session. No background notifications.")
+    asset = st.selectbox("Market", list(symbols), key="alert_market")
+    current = quotes.get(asset)
+    if current:
+        st.caption(f"Last available value · {current[0]:,.2f} {QUOTE_FORMAT.get(asset, ('',''))[1]} · {current[3]}")
+    else:
+        st.info("Quote unavailable. Alerts will wait for data.")
+    with st.form("alert_settings"):
+        rule = st.radio("Condition", ["At or above", "At or below"], horizontal=True)
+        level = st.number_input("Target in displayed units", min_value=0.01, value=max(0.01,round(current[0],2)) if current else 1.0, step=0.01, key="level_"+asset)
+        if st.form_submit_button("Add alert"):
+            item = (asset, rule, level)
+            if item in alerts:
+                st.info("This alert already exists.")
+            elif len(alerts) >= 10:
+                st.warning("Remove an alert to add another. This session supports 10.")
+            else:
+                alerts.append(item)
+                st.rerun()
+    if alerts:
+        st.markdown("**Active alerts**")
+    for idx, (asset, rule, level) in enumerate(alerts):
+        quote = quotes.get(asset)
+        status = "No quote" if not quote else ("Target met" if alert_met(quote[0], rule, level) else "Waiting")
+        info, action = st.columns([4,1])
+        info.write(f"{asset} · {rule} {level:,.2f} · {status}")
+        if action.button("Remove", key=f"remove_alert_{idx}"):
+            alerts.pop(idx)
+            st.rerun()
+
+with tabs[3]:
     st.subheader("Technical scanner")
     st.markdown('<div class="section-note">Scan a wider basket of Indian large-cap stocks across banking, IT, energy, pharma, auto, FMCG, industrials and other sectors using SMA and RSI checks.</div>', unsafe_allow_html=True)
     scanner_presets = {
@@ -560,7 +669,7 @@ with tabs[1]:
 
 
 
-with tabs[2]:
+with tabs[4]:
     st.subheader("Intraday trading toolkit")
     st.caption("Intraday charts and indicators from Yahoo Finance. Quotes can be delayed, incomplete or unavailable; confirm prices with your broker before trading.")
 
@@ -742,7 +851,7 @@ def fetch_fii_dii():
     except Exception as e:
         return pd.DataFrame(), str(e)
 
-with tabs[3]:
+with tabs[5]:
     st.subheader("FII / DII tracker · NSE")
     st.markdown("[Open NSE official FII/DII report](https://www.nseindia.com/reports/fii-dii)")
     st.caption("NSE-only daily cash-market data. This is separate from live intraday prices and is generally published after market close.")
@@ -783,7 +892,7 @@ with tabs[3]:
             st.download_button("Download FII/DII CSV", table.to_csv(index=False), "fii_dii_history.csv", "text/csv")
             st.caption("Daily cash flows in ₹ crore. Totals cover only the dates shown.")
 
-with tabs[4]:
+with tabs[6]:
     st.subheader("Position sizing and risk")
     st.markdown('<div class="section-note">Estimate position size from capital, stop distance and chosen risk.</div>', unsafe_allow_html=True)
     a,b = st.columns(2)
@@ -805,7 +914,7 @@ with tabs[4]:
         st.metric("Reward / risk", f"1 : {abs(target-entry)/unit_risk:.2f}")
     else: st.warning("Enter a positive entry and a different positive stop.")
 
-with tabs[5]:
+with tabs[7]:
     st.subheader("Paper trading journal")
     st.caption("Paper trades stay in this session only. Download a CSV before refreshing or closing this tab.")
     columns = ["Date","Symbol","Side","Entry","Exit","Quantity","Stop Loss","Notes"]
@@ -824,7 +933,9 @@ with tabs[5]:
             sl = st.number_input("Stop loss", min_value=0.0, value=0.0)
             notes = st.text_input("Notes")
         submitted = st.form_submit_button("Save paper trade")
-        if submitted:
+        if submitted and (not symbol.strip() or buy <= 0):
+            st.warning("Enter a symbol and a positive entry price.")
+        elif submitted:
             new = pd.DataFrame([{"Date":str(trade_date),"Symbol":symbol.upper(),"Side":side,"Entry":buy,"Exit":sell,"Quantity":quantity,"Stop Loss":sl,"Notes":notes}])
             st.session_state["paper_trades"] = pd.concat([trades, new], ignore_index=True)
             st.success("Paper trade saved in this session.")
@@ -832,10 +943,29 @@ with tabs[5]:
     if not trades.empty:
         view = trades.copy()
         view["P/L before costs"] = np.where(view.Exit>0,(view.Exit-view.Entry)*view.Quantity*np.where(view.Side=="BUY",1,-1),np.nan)
+        closed = view["P/L before costs"].dropna().astype(float)
+        pending = view.index[view.Exit == 0].tolist()
+        metrics = st.columns(4)
+        metrics[0].metric("Open", len(pending))
+        metrics[1].metric("Closed", len(closed))
+        metrics[2].metric("Win rate", f"{(closed>0).mean():.1%}" if len(closed) else "—")
+        metrics[3].metric("Realized P/L", f"{closed.sum():+,.2f}" if len(closed) else "—")
+        st.caption("Closed trades only, before costs. Use one currency for all journal entries.")
+        if pending:
+            with st.form("close_trade", clear_on_submit=True):
+                row = st.selectbox("Open trade", pending, format_func=lambda i: f"#{i+1} · {view.at[i,'Symbol']} · {view.at[i,'Side']} @ {view.at[i,'Entry']}")
+                exit_price = st.number_input("Closing price", min_value=0.0, step=0.01, key="journal_close_price")
+                if st.form_submit_button("Close paper trade"):
+                    if exit_price > 0:
+                        trades.at[row, "Exit"] = exit_price
+                        st.session_state["paper_trades"] = trades
+                        st.rerun()
+                    else:
+                        st.warning("Enter a positive closing price.")
         st.dataframe(view,use_container_width=True,hide_index=True)
         st.download_button("Download paper journal CSV",view.to_csv(index=False),"paper_trades_backup.csv","text/csv")
 
-with tabs[6]:
+with tabs[11]:
     st.subheader("Official resources")
     st.caption("Curated links to Indian exchanges, regulators, government departments and financial-market institutions. These links open official websites; they do not automatically provide live data to this dashboard.")
     resource_groups = {
@@ -907,7 +1037,7 @@ with tabs[6]:
                     st.markdown(f"- **[{label}]({url})**")
     st.caption(f"{sum(len(items) for items in resource_groups.values())} official resource links across {len(resource_groups)} categories.")
     st.markdown("**Important:** These are links to official institutional websites, not guaranteed live-data feeds or APIs. No broker connection, credentials, or order execution. Options payoff uses manual inputs. Verify prices, expiry dates, lot sizes, and charges with official exchange/broker sources before trading.")
-with tabs[7]:
+with tabs[8]:
     st.subheader("⭐ Favourite stocks & watchlists")
     st.markdown('<div class="section-note">Keep your preferred Indian and US symbols together and review their latest available quotes.</div>', unsafe_allow_html=True)
 
@@ -1058,7 +1188,7 @@ with tabs[7]:
             st.caption("Keep at least one watchlist. You can remove all its symbols instead.")
 
 # ---------- Portfolio analytics: session holdings and CSV backup ----------
-with tabs[8]:
+with tabs[9]:
     st.subheader("Portfolio analytics")
     st.caption("Manually entered holdings valued using available Yahoo Finance quotes. Not connected to a broker.")
     columns = ["Symbol", "Quantity", "Average Cost"]
@@ -1124,7 +1254,7 @@ with tabs[8]:
         st.info("Your portfolio is empty. Add a holding above to begin tracking.")
     st.caption("Holdings are stored in this Streamlit session and may reset after a restart. Download a CSV backup regularly. Quotes may be delayed or unavailable.")
 
-with tabs[9]:
+with tabs[10]:
     render_india_trader_lab()
 
 st.divider()
