@@ -39,7 +39,7 @@ refresh_tick = 0
 if refresh_seconds:
     refresh_tick = st_autorefresh(interval=refresh_seconds * 1000, debounce=False,
                                  key=f"market_refresh_{refresh_seconds}_{refresh_epoch}")
-refresh_label = f"{refresh_seconds}s" if refresh_seconds else "Off"
+refresh_label = f"Next refresh in {refresh_seconds}s" if refresh_seconds else "Auto-refresh paused"
 
 PLOT_BG = "#101C2C"
 import plotly.io as pio
@@ -82,46 +82,8 @@ h3 {letter-spacing:-.035em}
 @media(max-width:1100px){.quote img{position:static;display:block;width:100%;max-width:none;margin-top:10px;height:32px}}
 @media(max-width:850px){.quotes {grid-template-columns:repeat(2,minmax(0,1fr));gap:9px}.quote{padding:13px}.qmove{font-size:.76rem;gap:4px}.qname{font-size:.73rem}}
 @media(max-width:380px){.quotes{grid-template-columns:1fr}}
-[data-testid="stSidebar"] {background:#0d1929;border-right:1px solid #203147}
-.brand {color:#70eed2;font-size:1.55rem;letter-spacing:-.05em;font-weight:800;margin-bottom:8px}
-.brand span {font-size:.7rem;letter-spacing:.18em;color:#9fb6cf;margin-left:6px}
-.st-key-market_page [role="radiogroup"] {gap:3px}
-.st-key-market_page label {width:100%;padding:6px 12px;border-radius:9px;cursor:pointer}
-.st-key-market_page label:hover {background:#192a41}
-.st-key-market_page label:has(input:checked) {background:#14373e;color:#7aefd5}
-.st-key-market_page label p {font-size:.92rem}
-[data-testid="stMainBlockContainer"] {container-type:inline-size}
-@container (max-width:1140px){.quote img{position:static;display:block;width:100%;max-width:none;margin-top:10px;height:32px}}
-@container (max-width:840px){.quotes{grid-template-columns:repeat(2,minmax(0,1fr))}}
-@container (max-width:365px){.quotes{grid-template-columns:1fr}}
 </style>
 """,unsafe_allow_html=True)
-
-PAGES = ["Charts", "Compare", "Alerts", "Scanner", "Intraday", "FII / DII", "Risk", "Paper journal", "Watchlists", "Portfolio", "Trader Lab", "Resources"]
-with st.sidebar:
-    st.markdown('<div class="brand">RMA <span>MARKETS</span></div>', unsafe_allow_html=True)
-    page = st.radio("Navigation", ["Overview"] + PAGES, key="market_page", label_visibility="collapsed")
-    st.divider()
-    st.caption("NSE equities · Regular session · 09:15–15:30 IST. Schedule only. Special sessions and trading halts may differ.")
-    st.markdown("[NSE trading calendar](https://www.nseindia.com/resources/exchange-communication-holidays)")
-
-@st.cache_data(ttl=21600, show_spinner=False)
-def equity_holidays(year):
-    # NSE/CMTR/71775 and the additional January election closure
-    if year == 2026:
-        return ["2026-" + d for d in "01-15 01-26 03-03 03-26 03-31 04-03 04-14 05-01 05-28 06-26 09-14 10-02 10-20 11-10 11-24 12-25".split()]
-    try:
-        import requests
-        response = requests.get("https://www.nseindia.com/api/holiday-master?type=trading",
-                                headers={"User-Agent":"Mozilla/5.0"}, timeout=4)
-        response.raise_for_status()
-        days = [datetime.strptime(row["tradingDate"], "%d-%b-%Y").date() for row in response.json()["CM"]]
-        return [day.isoformat() for day in days if day.year == year]
-    except (requests.RequestException, KeyError, ValueError, TypeError):
-        return []
-
-calendar_year = datetime.now(ZoneInfo("Asia/Kolkata")).year
-holidays = equity_holidays(calendar_year)
 
 waves = "".join(
     f'<path d="M0 {105+i*3} C180 {175-i*5} 240 {-60+i*7} 425 {60+i*3} S680 {90-i*6} 800 {8+i*4}" />'
@@ -139,36 +101,14 @@ h1{{margin:6px 0 4px;font-size:clamp(20px,3.1vw,39px);letter-spacing:-.045em;lin
 aside{{padding:12px 17px;border-radius:12px;background:#081a30db;text-align:right;border:1px solid #345365}}
 small{{font-size:13px;color:#bdd0e4}}
 #countdown{{font-variant-numeric:tabular-nums;color:#73f3de;font-weight:600}}
-aside{{margin-left:auto;margin-right:22px}}
-.timerbox{{position:relative;text-align:center;color:#adc7df;font-size:9px;letter-spacing:.12em;font-weight:700}}
-#countdown{{display:grid;place-items:center;border-radius:50%;width:62px;height:62px;margin:0 auto 5px;background:conic-gradient(#66edcf var(--arc),#345067 0)}}
-#remaining{{display:grid;place-items:center;width:54px;height:54px;border-radius:50%;background:#0e2136;font-size:17px;letter-spacing:0}}
-@media(max-width:650px){{.timerbox{{position:absolute;right:12px;top:17px}}#countdown{{width:46px;height:46px}}#remaining{{width:39px;height:39px;font-size:13px}}section{{padding-right:50px}}}}
-@media(max-width:400px){{h1{{font-size:17px}}strong{{font-size:9px;letter-spacing:.09em}}#session{{display:block}}}}
 #clock{{font-size:19px;font-weight:600;font-variant-numeric:tabular-nums}}
 @media(max-width:650px){{header{{display:block;padding:15px}}aside{{display:flex;align-items:center;gap:8px;padding:0;background:none;border:0;margin-top:10px}}#clock,small{{font-size:11px}}svg{{opacity:.22}}}}
 </style>
 <header><svg viewBox="0 0 800 142" preserveAspectRatio="none" fill="none" stroke="url(#wave)" stroke-width="1"><defs><linearGradient id="wave"><stop stop-color="#48edd0" stop-opacity="0"/><stop offset=".48" stop-color="#48edd0"/><stop offset="1" stop-color="#8d99ff"/></linearGradient></defs>{waves}</svg>
-<section><strong><i></i> INDIA &amp; GLOBAL MARKETS</strong><h1>Rakesh Market Analysis</h1><small><b id="session" title="NSE regular equity schedule in IST">NSE schedule</b> · Quotes may be delayed</small></section>
-<aside><div id="clock"></div><small id="today"></small></aside><div class="timerbox"><div title="Next automatic refresh" role="timer" id="countdown" data-cycle="{refresh_epoch}-{refresh_tick}" style="--arc:{360 if refresh_seconds else 0}deg"><span id="remaining">{refresh_label}</span></div>REFRESH</div></header>
+<section><strong><i></i> INDIA &amp; GLOBAL MARKETS</strong><h1>Rakesh Market Analysis</h1><small><span role="timer" id="countdown" data-cycle="{refresh_epoch}-{refresh_tick}">{refresh_label}</span> · Quotes may be delayed</small></section>
+<aside><div id="clock"></div><small id="today"></small></aside></header>
 <script>
 (function () {{
-  const holidays = {json.dumps(holidays)};
-  const status = document.getElementById("session");
-  function updateSession(now) {{
-    const local = new Date(now.getTime()+330*60000);
-    const day = local.toISOString().slice(0,10);
-    const minute = 60*local.getUTCHours()+local.getUTCMinutes();
-    const weekend = [0,6].includes(local.getUTCDay());
-    const known = holidays.length>0 && local.getUTCFullYear()==={calendar_year};
-    let label = "Closed";
-    if (weekend) label = "Closed · Weekend";
-    else if (holidays.includes(day)) label = "Closed · Holiday";
-    else if (minute >= 555 && minute < 930) label = known ? "Open" : "Calendar unavailable";
-    else if (minute>=540 && minute<555 && known) label = "Pre-open";
-    status.textContent = "NSE · "+label;
-    status.style.color = label==="Open" ? "#72f3ce" : "#ffcf89";
-  }}
   const seconds = {refresh_seconds};
   if (seconds > 0) {{
     const timer = document.getElementById("countdown");
@@ -176,8 +116,7 @@ aside{{margin-left:auto;margin-right:22px}}
     function countDown() {{
       const ms = deadline - Date.now();
       const left = Math.ceil(ms / 1000);
-      document.getElementById("remaining").textContent = left > 0 ? left + "s" : "↻";
-      timer.style.setProperty("--arc", Math.max(0, left / seconds * 360) + "deg");
+      timer.textContent = left > 0 ? "Next refresh in " + left + "s" : "Refreshing…";
       if (left > 0) setTimeout(countDown, ms - (left - 1) * 1000 + 5);
     }}
     countDown();
@@ -191,7 +130,6 @@ aside{{margin-left:auto;margin-right:22px}}
   }});
   function updateIndiaClock() {{
     const now = new Date();
-    updateSession(now);
     clock.textContent = timeFormatter.format(now) + " IST";
     document.getElementById("today").textContent = dateFormatter.format(now);
   }}
@@ -208,7 +146,6 @@ with speed:
                  label_visibility="collapsed")
 with details.expander("About market data & important limitations", expanded=False):
     st.caption("Gold 22K is estimated from COMEX gold futures × USD/INR × 22/24 purity; silver is estimated at 999 fineness from COMEX silver futures. Values are indicative global-market conversions, not verified Indian IBJA/MCX/jeweller rates. They exclude local premiums, import duty, GST and making charges. Yahoo Finance supplies 5-minute interval data where available; the refresh interval controls how often the page checks for updates. The displayed refresh clock does not mean the underlying market quote changes every second.")
-    st.caption("NSE status follows regular scheduled equity hours in IST. Special sessions and unexpected halts may differ. Metals in the ticker are indicative INR per gram.")
     st.caption("Quote age uses the candle timestamp. Older quotes can reflect closed markets or delayed data.")
     st.info("Market prices use Yahoo Finance intraday data where available. It is unofficial, may be delayed or unavailable, and is not guaranteed exchange real-time data. This dashboard is for research and paper trading, not investment advice.")
 
@@ -363,56 +300,6 @@ with st.spinner("Updating market prices..."):
 from base64 import b64encode
 from html import escape
 
-def show_ticker(quotes):
-    cells = []
-    for name in symbols:
-        q = quotes.get(name)
-        label = escape(name.replace(" (indicative)", ""))
-        if q is None:
-            cells.append(f"<span>{label} &nbsp; —</span>")
-            continue
-        prefix, suffix = QUOTE_FORMAT.get(name, ("₹" if name == "USD/INR" else "", ""))
-        unit = "/g" if suffix == "/gram" else ""
-        color = "#55e0b5" if q[2] > 0 else "#ff8796" if q[2] < 0 else "#adc1da"
-        cells.append(f'<span>{label} <b>{prefix}{q[0]:,.2f}{unit}</b> <em style="color:{color}">{q[2]:+.2f}%</em></span>')
-    tape = "".join(cells)
-    components.html(f"""
-<style>
-body{{margin:0;color:#adbed4;font:600 12px system-ui;font-variant-numeric:tabular-nums}}
-main{{display:flex;align-items:center;background:#0f1d2f;border:1px solid #22374c;border-radius:12px;height:44px;overflow:hidden}}
-button{{align-self:stretch;min-width:82px;border:none;border-right:1px solid #31435b;background:#153039;color:#72e7cd;font:inherit;cursor:pointer}}
-section{{overflow:hidden;flex:1}}
-div{{display:flex;width:max-content;animation:scroll 68s linear infinite}}
-article{{display:flex;align-items:center}}
-span{{padding:0 20px;white-space:nowrap;border-right:1px solid #324256}}
-b{{margin:0 7px;color:#f0f6ff}}em{{font-style:normal}}
-@keyframes scroll{{to{{transform:translateX(-50%)}}}}
-section:hover div, .still div{{animation-play-state:paused}}
-.still section{{overflow-x:auto;scrollbar-width:thin}}.still div{{animation:none}}
-</style>
-<main><button aria-label="Pause ticker">Ⅱ Pause</button><section><div><article>{tape}</article><article aria-hidden="true">{tape}</article></div></section></main>
-<script>
-const main=document.querySelector("main"), btn=document.querySelector("button");
-const viewport=main.querySelector("section"), belt=main.querySelector("div");
-belt.style.animationDelay=-(Date.now()%68000)+"ms";
-function toggleTicker(still){{
- const width=belt.scrollWidth/2;
- const offset=viewport.getBoundingClientRect().left-belt.getBoundingClientRect().left;
- main.classList.toggle("still",still);
- if(still) viewport.scrollLeft=Math.max(0,offset);
- else {{
-   viewport.scrollLeft=0;
-   belt.style.animationDelay=-(offset%width)/width*68+"s";
- }}
- btn.textContent=still?"▶ Play":"Ⅱ Pause";
- btn.setAttribute("aria-label",still?"Play ticker":"Pause ticker");
-}}
-if(matchMedia("(prefers-reduced-motion: reduce)").matches) toggleTicker(true);
-btn.onclick=()=>toggleTicker(!main.classList.contains("still"));
-</script>""", height=48, scrolling=False)
-
-show_ticker(quotes)
-
 def alert_met(price, rule, level):
     return price >= level if rule == "At or above" else price <= level
 
@@ -453,10 +340,9 @@ def render_market_group(title, names, accent):
         cards.append(f'<div class="quote"><div class="qname">{label}</div>{body}</div>')
     st.markdown(f'<div style="--accent:{accent}"><div class="market-heading">{title}</div><div class="quotes" style="--cols:{len(names)}">{"".join(cards)}</div></div>', unsafe_allow_html=True)
 
-if page == "Overview":
-    render_market_group("Indian markets", ["NIFTY 50", "SENSEX", "NIFTY BANK", "INDIA VIX"], "#50dfc3")
-    render_market_group("US indices", ["S&P 500", "NASDAQ", "DOW JONES"], "#91a5ff")
-    render_market_group("Indicative metals &amp; currency", ["Gold 22K (indicative)", "Silver 999 (indicative)", "USD/INR"], "#ffca79")
+render_market_group("Indian markets", ["NIFTY 50", "SENSEX", "NIFTY BANK", "INDIA VIX"], "#50dfc3")
+render_market_group("US indices", ["S&P 500", "NASDAQ", "DOW JONES"], "#91a5ff")
+render_market_group("Indicative metals &amp; currency", ["Gold 22K (indicative)", "Silver 999 (indicative)", "USD/INR"], "#ffca79")
 
 refresh_col, status_col = st.columns([1, 4])
 with refresh_col:
@@ -467,151 +353,151 @@ with refresh_col:
 with status_col:
     st.caption(f"Last page refresh: {datetime.now(ZoneInfo('Asia/Kolkata')):%I:%M:%S %p IST}")
 
-chart_symbols = {
-    # Indian indices
-    "NIFTY 50":"^NSEI", "NIFTY BANK":"^NSEBANK", "SENSEX":"^BSESN",
-    # Indian equities
-    "RELIANCE · Reliance Industries":"RELIANCE.NS",
-    "HDFCBANK · HDFC Bank":"HDFCBANK.NS",
-    "ICICIBANK · ICICI Bank":"ICICIBANK.NS",
-    "INFY · Infosys":"INFY.NS", "TCS · Tata Consultancy Services":"TCS.NS",
-    "SBIN · State Bank of India":"SBIN.NS", "ITC · ITC Ltd":"ITC.NS",
-    "LT · Larsen & Toubro":"LT.NS", "AXISBANK · Axis Bank":"AXISBANK.NS",
-    "KOTAKBANK · Kotak Mahindra Bank":"KOTAKBANK.NS",
-    "BAJFINANCE · Bajaj Finance":"BAJFINANCE.NS",
-    "TATAMOTORS · Tata Motors":"TATAMOTORS.NS",
-    "MARUTI · Maruti Suzuki":"MARUTI.NS",
-    "SUNPHARMA · Sun Pharma":"SUNPHARMA.NS",
-    "BHARTIARTL · Bharti Airtel":"BHARTIARTL.NS",
-    "HINDUNILVR · Hindustan Unilever":"HINDUNILVR.NS",
-    "ADANIENT · Adani Enterprises":"ADANIENT.NS",
-    "ONGC · Oil & Natural Gas Corp":"ONGC.NS",
-    "POWERGRID · Power Grid":"POWERGRID.NS",
-    "TATASTEEL · Tata Steel":"TATASTEEL.NS",
-    "WIPRO · Wipro":"WIPRO.NS", "HCLTECH · HCL Technologies":"HCLTECH.NS",
-    "ASIANPAINT · Asian Paints":"ASIANPAINT.NS", "NTPC · NTPC":"NTPC.NS",
-    "BEL · Bharat Electronics":"BEL.NS", "TRENT · Trent":"TRENT.NS",
-    "ADANIPORTS · Adani Ports":"ADANIPORTS.NS",
-    "ADANIGREEN · Adani Green Energy":"ADANIGREEN.NS",
-    "AMBUJACEM · Ambuja Cements":"AMBUJACEM.NS",
-    "APOLLOHOSP · Apollo Hospitals":"APOLLOHOSP.NS",
-    "AUROPHARMA · Aurobindo Pharma":"AUROPHARMA.NS",
-    "ABB · ABB India":"ABB.NS",
-    "ABCAPITAL · Aditya Birla Capital":"ABCAPITAL.NS",
-    "BANKBARODA · Bank of Baroda":"BANKBARODA.NS",
-    "BHEL · Bharat Heavy Electricals":"BHEL.NS",
-    "CANBK · Canara Bank":"CANBK.NS",
-    "CHOLAFIN · Cholamandalam Finance":"CHOLAFIN.NS",
-    "CIPLA · Cipla":"CIPLA.NS",
-    "COALINDIA · Coal India":"COALINDIA.NS",
-    "COLPAL · Colgate-Palmolive India":"COLPAL.NS",
-    "DABUR · Dabur India":"DABUR.NS",
-    "DIVISLAB · Divi's Laboratories":"DIVISLAB.NS",
-    "DLF · DLF":"DLF.NS",
-    "DMART · Avenue Supermarts":"DMART.NS",
-    "EICHERMOT · Eicher Motors":"EICHERMOT.NS",
-    "FEDERALBNK · Federal Bank":"FEDERALBNK.NS",
-    "GODREJCP · Godrej Consumer Products":"GODREJCP.NS",
-    "GRASIM · Grasim Industries":"GRASIM.NS",
-    "HAL · Hindustan Aeronautics":"HAL.NS",
-    "HEROMOTOCO · Hero MotoCorp":"HEROMOTOCO.NS",
-    "INDHOTEL · Indian Hotels":"INDHOTEL.NS",
-    "INDUSINDBK · IndusInd Bank":"INDUSINDBK.NS",
-    "IOC · Indian Oil":"IOC.NS",
-    "IRCTC · IRCTC":"IRCTC.NS",
-    "JSWSTEEL · JSW Steel":"JSWSTEEL.NS",
-    "JINDALSTEL · Jindal Steel & Power":"JINDALSTEL.NS",
-    "LICI · Life Insurance Corporation":"LICI.NS",
-    "M&M · Mahindra & Mahindra":"M&M.NS",
-    "MOTHERSON · Samvardhana Motherson":"MOTHERSON.NS",
-    "PIDILITIND · Pidilite Industries":"PIDILITIND.NS",
-    "PNB · Punjab National Bank":"PNB.NS",
-    "PERSISTENT · Persistent Systems":"PERSISTENT.NS",
-    "POLYCAB · Polycab India":"POLYCAB.NS",
-    "RECLTD · REC Limited":"RECLTD.NS",
-    "SBILIFE · SBI Life Insurance":"SBILIFE.NS",
-    "SHRIRAMFIN · Shriram Finance":"SHRIRAMFIN.NS",
-    "TATACONSUM · Tata Consumer Products":"TATACONSUM.NS",
-    "TECHM · Tech Mahindra":"TECHM.NS",
-    "TITAN · Titan Company":"TITAN.NS",
-    "ULTRACEMCO · UltraTech Cement":"ULTRACEMCO.NS",
-    "UNIONBANK · Union Bank of India":"UNIONBANK.NS",
-    "VEDL · Vedanta":"VEDL.NS",
-    "ZOMATO · Eternal (formerly Zomato)":"ETERNAL.NS",
-    "APLAPOLLO · APL Apollo Tubes":"APLAPOLLO.NS",
-    "ATGL · Adani Total Gas":"ATGL.NS",
-    "BALKRISIND · Balkrishna Industries":"BALKRISIND.NS",
-    "BERGEPAINT · Berger Paints":"BERGEPAINT.NS",
-    "BIOCON · Biocon":"BIOCON.NS",
-    "BOSCHLTD · Bosch":"BOSCHLTD.NS",
-    "BRITANNIA · Britannia Industries":"BRITANNIA.NS",
-    "CUMMINSIND · Cummins India":"CUMMINSIND.NS",
-    "ESCORTS · Escorts Kubota":"ESCORTS.NS",
-    "EXIDEIND · Exide Industries":"EXIDEIND.NS",
-    "GAIL · GAIL India":"GAIL.NS",
-    "GLENMARK · Glenmark Pharmaceuticals":"GLENMARK.NS",
-    "HAVELLS · Havells India":"HAVELLS.NS",
-    "ICICIGI · ICICI Lombard":"ICICIGI.NS",
-    "IDFCFIRSTB · IDFC First Bank":"IDFCFIRSTB.NS",
-    "INDIGO · InterGlobe Aviation":"INDIGO.NS",
-    "LUPIN · Lupin":"LUPIN.NS",
-    "MANKIND · Mankind Pharma":"MANKIND.NS",
-    "MAXHEALTH · Max Healthcare":"MAXHEALTH.NS",
-    "MPHASIS · Mphasis":"MPHASIS.NS",
-    "NAUKRI · Info Edge":"NAUKRI.NS",
-    "NMDC · NMDC":"NMDC.NS",
-    "PETRONET · Petronet LNG":"PETRONET.NS",
-    "PFC · Power Finance Corporation":"PFC.NS",
-    "PIIND · PI Industries":"PIIND.NS",
-    "RBLBANK · RBL Bank":"RBLBANK.NS",
-    "SAIL · Steel Authority of India":"SAIL.NS",
-    "SUPREMEIND · Supreme Industries":"SUPREMEIND.NS",
-    "TVSMOTOR · TVS Motor":"TVSMOTOR.NS",
-    "VBL · Varun Beverages":"VBL.NS",
-    "YESBANK · Yes Bank":"YESBANK.NS",
-    # Additional Indian-listed companies across sectors
-    "AARTIIND · Aarti Industries":"AARTIIND.NS",
-    "ABBOTINDIA · Abbott India":"ABBOTINDIA.NS",
-    "ABCAPITAL · Aditya Birla Capital":"ABCAPITAL.NS",
-    "ABFRL · Aditya Birla Fashion":"ABFRL.NS",
-    "ALKEM · Alkem Laboratories":"ALKEM.NS",
-    "ANGELONE · Angel One":"ANGELONE.NS",
-    "ASTRAL · Astral":"ASTRAL.NS",
-    "BANDHANBNK · Bandhan Bank":"BANDHANBNK.NS",
-    "BATAINDIA · Bata India":"BATAINDIA.NS",
-    "BHARATFORG · Bharat Forge":"BHARATFORG.NS",
-    "BSE · BSE Limited":"BSE.NS",
-    "CDSL · Central Depository Services":"CDSL.NS",
-    "CROMPTON · Crompton Greaves Consumer":"CROMPTON.NS",
-    "DEEPAKNTR · Deepak Nitrite":"DEEPAKNTR.NS",
-    "FORTIS · Fortis Healthcare":"FORTIS.NS",
-    "GODREJPROP · Godrej Properties":"GODREJPROP.NS",
-    "INDIANB · Indian Bank":"INDIANB.NS",
-    "JUBLFOOD · Jubilant FoodWorks":"JUBLFOOD.NS",
-    "KEI · KEI Industries":"KEI.NS",
-    "KPITTECH · KPIT Technologies":"KPITTECH.NS",
-    "LALPATHLAB · Dr Lal PathLabs":"LALPATHLAB.NS",
-    "MANAPPURAM · Manappuram Finance":"MANAPPURAM.NS",
-    "MFSL · Max Financial Services":"MFSL.NS",
-    "OBEROIRLTY · Oberoi Realty":"OBEROIRLTY.NS",
-    "PAGEIND · Page Industries":"PAGEIND.NS",
-    "PAYTM · One 97 Communications":"PAYTM.NS",
-    "PHOENIXLTD · Phoenix Mills":"PHOENIXLTD.NS",
-    "RVNL · Rail Vikas Nigam":"RVNL.NS",
-    "SONACOMS · Sona BLW Precision Forgings":"SONACOMS.NS",
-    "TATAPOWER · Tata Power":"TATAPOWER.NS",
-    "TORNTPHARM · Torrent Pharmaceuticals":"TORNTPHARM.NS",
-    "TORNTPOWER · Torrent Power":"TORNTPOWER.NS",
-    "UNOMINDA · Uno Minda":"UNOMINDA.NS",
-    "ZEEL · Zee Entertainment":"ZEEL.NS",
-    # Precious metals only (Yahoo Finance continuous COMEX futures)
-    "Gold Futures (COMEX)":"GC=F", "Silver Futures (COMEX)":"SI=F"
-}
+tabs = st.tabs(["Charts", "Compare", "Alerts", "Scanner", "Intraday", "FII / DII", "Risk", "Paper journal", "Watchlists", "Portfolio", "Trader Lab", "Resources"])
 
-
-if page == PAGES[0]:
+with tabs[0]:
     st.subheader("Price charts")
     st.markdown('<div class="section-note">Explore price history, moving averages, RSI and volume.</div>', unsafe_allow_html=True)
+    chart_symbols = {
+        # Indian indices
+        "NIFTY 50":"^NSEI", "NIFTY BANK":"^NSEBANK", "SENSEX":"^BSESN",
+        # Indian equities
+        "RELIANCE · Reliance Industries":"RELIANCE.NS",
+        "HDFCBANK · HDFC Bank":"HDFCBANK.NS",
+        "ICICIBANK · ICICI Bank":"ICICIBANK.NS",
+        "INFY · Infosys":"INFY.NS", "TCS · Tata Consultancy Services":"TCS.NS",
+        "SBIN · State Bank of India":"SBIN.NS", "ITC · ITC Ltd":"ITC.NS",
+        "LT · Larsen & Toubro":"LT.NS", "AXISBANK · Axis Bank":"AXISBANK.NS",
+        "KOTAKBANK · Kotak Mahindra Bank":"KOTAKBANK.NS",
+        "BAJFINANCE · Bajaj Finance":"BAJFINANCE.NS",
+        "TATAMOTORS · Tata Motors":"TATAMOTORS.NS",
+        "MARUTI · Maruti Suzuki":"MARUTI.NS",
+        "SUNPHARMA · Sun Pharma":"SUNPHARMA.NS",
+        "BHARTIARTL · Bharti Airtel":"BHARTIARTL.NS",
+        "HINDUNILVR · Hindustan Unilever":"HINDUNILVR.NS",
+        "ADANIENT · Adani Enterprises":"ADANIENT.NS",
+        "ONGC · Oil & Natural Gas Corp":"ONGC.NS",
+        "POWERGRID · Power Grid":"POWERGRID.NS",
+        "TATASTEEL · Tata Steel":"TATASTEEL.NS",
+        "WIPRO · Wipro":"WIPRO.NS", "HCLTECH · HCL Technologies":"HCLTECH.NS",
+        "ASIANPAINT · Asian Paints":"ASIANPAINT.NS", "NTPC · NTPC":"NTPC.NS",
+        "BEL · Bharat Electronics":"BEL.NS", "TRENT · Trent":"TRENT.NS",
+        "ADANIPORTS · Adani Ports":"ADANIPORTS.NS",
+        "ADANIGREEN · Adani Green Energy":"ADANIGREEN.NS",
+        "AMBUJACEM · Ambuja Cements":"AMBUJACEM.NS",
+        "APOLLOHOSP · Apollo Hospitals":"APOLLOHOSP.NS",
+        "AUROPHARMA · Aurobindo Pharma":"AUROPHARMA.NS",
+        "ABB · ABB India":"ABB.NS",
+        "ABCAPITAL · Aditya Birla Capital":"ABCAPITAL.NS",
+        "BANKBARODA · Bank of Baroda":"BANKBARODA.NS",
+        "BHEL · Bharat Heavy Electricals":"BHEL.NS",
+        "CANBK · Canara Bank":"CANBK.NS",
+        "CHOLAFIN · Cholamandalam Finance":"CHOLAFIN.NS",
+        "CIPLA · Cipla":"CIPLA.NS",
+        "COALINDIA · Coal India":"COALINDIA.NS",
+        "COLPAL · Colgate-Palmolive India":"COLPAL.NS",
+        "DABUR · Dabur India":"DABUR.NS",
+        "DIVISLAB · Divi's Laboratories":"DIVISLAB.NS",
+        "DLF · DLF":"DLF.NS",
+        "DMART · Avenue Supermarts":"DMART.NS",
+        "EICHERMOT · Eicher Motors":"EICHERMOT.NS",
+        "FEDERALBNK · Federal Bank":"FEDERALBNK.NS",
+        "GODREJCP · Godrej Consumer Products":"GODREJCP.NS",
+        "GRASIM · Grasim Industries":"GRASIM.NS",
+        "HAL · Hindustan Aeronautics":"HAL.NS",
+        "HEROMOTOCO · Hero MotoCorp":"HEROMOTOCO.NS",
+        "INDHOTEL · Indian Hotels":"INDHOTEL.NS",
+        "INDUSINDBK · IndusInd Bank":"INDUSINDBK.NS",
+        "IOC · Indian Oil":"IOC.NS",
+        "IRCTC · IRCTC":"IRCTC.NS",
+        "JSWSTEEL · JSW Steel":"JSWSTEEL.NS",
+        "JINDALSTEL · Jindal Steel & Power":"JINDALSTEL.NS",
+        "LICI · Life Insurance Corporation":"LICI.NS",
+        "M&M · Mahindra & Mahindra":"M&M.NS",
+        "MOTHERSON · Samvardhana Motherson":"MOTHERSON.NS",
+        "PIDILITIND · Pidilite Industries":"PIDILITIND.NS",
+        "PNB · Punjab National Bank":"PNB.NS",
+        "PERSISTENT · Persistent Systems":"PERSISTENT.NS",
+        "POLYCAB · Polycab India":"POLYCAB.NS",
+        "RECLTD · REC Limited":"RECLTD.NS",
+        "SBILIFE · SBI Life Insurance":"SBILIFE.NS",
+        "SHRIRAMFIN · Shriram Finance":"SHRIRAMFIN.NS",
+        "TATACONSUM · Tata Consumer Products":"TATACONSUM.NS",
+        "TECHM · Tech Mahindra":"TECHM.NS",
+        "TITAN · Titan Company":"TITAN.NS",
+        "ULTRACEMCO · UltraTech Cement":"ULTRACEMCO.NS",
+        "UNIONBANK · Union Bank of India":"UNIONBANK.NS",
+        "VEDL · Vedanta":"VEDL.NS",
+        "ZOMATO · Eternal (formerly Zomato)":"ETERNAL.NS",
+        "APLAPOLLO · APL Apollo Tubes":"APLAPOLLO.NS",
+        "ATGL · Adani Total Gas":"ATGL.NS",
+        "BALKRISIND · Balkrishna Industries":"BALKRISIND.NS",
+        "BERGEPAINT · Berger Paints":"BERGEPAINT.NS",
+        "BIOCON · Biocon":"BIOCON.NS",
+        "BOSCHLTD · Bosch":"BOSCHLTD.NS",
+        "BRITANNIA · Britannia Industries":"BRITANNIA.NS",
+        "CUMMINSIND · Cummins India":"CUMMINSIND.NS",
+        "ESCORTS · Escorts Kubota":"ESCORTS.NS",
+        "EXIDEIND · Exide Industries":"EXIDEIND.NS",
+        "GAIL · GAIL India":"GAIL.NS",
+        "GLENMARK · Glenmark Pharmaceuticals":"GLENMARK.NS",
+        "HAVELLS · Havells India":"HAVELLS.NS",
+        "ICICIGI · ICICI Lombard":"ICICIGI.NS",
+        "IDFCFIRSTB · IDFC First Bank":"IDFCFIRSTB.NS",
+        "INDIGO · InterGlobe Aviation":"INDIGO.NS",
+        "LUPIN · Lupin":"LUPIN.NS",
+        "MANKIND · Mankind Pharma":"MANKIND.NS",
+        "MAXHEALTH · Max Healthcare":"MAXHEALTH.NS",
+        "MPHASIS · Mphasis":"MPHASIS.NS",
+        "NAUKRI · Info Edge":"NAUKRI.NS",
+        "NMDC · NMDC":"NMDC.NS",
+        "PETRONET · Petronet LNG":"PETRONET.NS",
+        "PFC · Power Finance Corporation":"PFC.NS",
+        "PIIND · PI Industries":"PIIND.NS",
+        "RBLBANK · RBL Bank":"RBLBANK.NS",
+        "SAIL · Steel Authority of India":"SAIL.NS",
+        "SUPREMEIND · Supreme Industries":"SUPREMEIND.NS",
+        "TVSMOTOR · TVS Motor":"TVSMOTOR.NS",
+        "VBL · Varun Beverages":"VBL.NS",
+        "YESBANK · Yes Bank":"YESBANK.NS",
+        # Additional Indian-listed companies across sectors
+        "AARTIIND · Aarti Industries":"AARTIIND.NS",
+        "ABBOTINDIA · Abbott India":"ABBOTINDIA.NS",
+        "ABCAPITAL · Aditya Birla Capital":"ABCAPITAL.NS",
+        "ABFRL · Aditya Birla Fashion":"ABFRL.NS",
+        "ALKEM · Alkem Laboratories":"ALKEM.NS",
+        "ANGELONE · Angel One":"ANGELONE.NS",
+        "ASTRAL · Astral":"ASTRAL.NS",
+        "BANDHANBNK · Bandhan Bank":"BANDHANBNK.NS",
+        "BATAINDIA · Bata India":"BATAINDIA.NS",
+        "BHARATFORG · Bharat Forge":"BHARATFORG.NS",
+        "BSE · BSE Limited":"BSE.NS",
+        "CDSL · Central Depository Services":"CDSL.NS",
+        "CROMPTON · Crompton Greaves Consumer":"CROMPTON.NS",
+        "DEEPAKNTR · Deepak Nitrite":"DEEPAKNTR.NS",
+        "FORTIS · Fortis Healthcare":"FORTIS.NS",
+        "GODREJPROP · Godrej Properties":"GODREJPROP.NS",
+        "INDIANB · Indian Bank":"INDIANB.NS",
+        "JUBLFOOD · Jubilant FoodWorks":"JUBLFOOD.NS",
+        "KEI · KEI Industries":"KEI.NS",
+        "KPITTECH · KPIT Technologies":"KPITTECH.NS",
+        "LALPATHLAB · Dr Lal PathLabs":"LALPATHLAB.NS",
+        "MANAPPURAM · Manappuram Finance":"MANAPPURAM.NS",
+        "MFSL · Max Financial Services":"MFSL.NS",
+        "OBEROIRLTY · Oberoi Realty":"OBEROIRLTY.NS",
+        "PAGEIND · Page Industries":"PAGEIND.NS",
+        "PAYTM · One 97 Communications":"PAYTM.NS",
+        "PHOENIXLTD · Phoenix Mills":"PHOENIXLTD.NS",
+        "RVNL · Rail Vikas Nigam":"RVNL.NS",
+        "SONACOMS · Sona BLW Precision Forgings":"SONACOMS.NS",
+        "TATAPOWER · Tata Power":"TATAPOWER.NS",
+        "TORNTPHARM · Torrent Pharmaceuticals":"TORNTPHARM.NS",
+        "TORNTPOWER · Torrent Power":"TORNTPOWER.NS",
+        "UNOMINDA · Uno Minda":"UNOMINDA.NS",
+        "ZEEL · Zee Entertainment":"ZEEL.NS",
+        # Precious metals only (Yahoo Finance continuous COMEX futures)
+        "Gold Futures (COMEX)":"GC=F", "Silver Futures (COMEX)":"SI=F"
+    }
     instrument = st.selectbox("Instrument", list(chart_symbols))
     chart_symbol = chart_symbols[instrument]
     if chart_symbol.endswith((".NS", ".BO")):
@@ -679,7 +565,7 @@ def comparison_stats(frame):
     }).rename_axis("Instrument").reset_index()
     return returns, summary
 
-if page == PAGES[1]:
+with tabs[1]:
     st.subheader("Compare performance")
     st.caption("Compare 2–5 instruments from the same starting date. Each line starts at 0%.")
     options = {name.split(" · ")[0]: code for name,code in chart_symbols.items()}
@@ -726,7 +612,7 @@ if page == PAGES[1]:
         st.caption("Max drawdown is the largest percentage drop from an earlier peak on the shared dates.")
         st.download_button("Download comparison CSV", changes.round(4).to_csv(index_label="Date"), "returns_percent.csv", "text/csv")
 
-if page == PAGES[2]:
+with tabs[2]:
     st.subheader("Price alerts")
     st.caption("On-screen alerts for this session only. Checks run on page refresh, at your selected interval while open. Quotes can be delayed or from a previous session. No background notifications.")
     asset = st.selectbox("Market", list(symbols), key="alert_market")
@@ -758,7 +644,7 @@ if page == PAGES[2]:
             alerts.pop(idx)
             st.rerun()
 
-if page == PAGES[3]:
+with tabs[3]:
     st.subheader("Technical scanner")
     st.markdown('<div class="section-note">Scan a wider basket of Indian large-cap stocks across banking, IT, energy, pharma, auto, FMCG, industrials and other sectors using SMA and RSI checks.</div>', unsafe_allow_html=True)
     scanner_presets = {
@@ -808,7 +694,7 @@ if page == PAGES[3]:
 
 
 
-if page == PAGES[4]:
+with tabs[4]:
     st.subheader("Intraday trading toolkit")
     st.caption("Intraday charts and indicators from Yahoo Finance. Quotes can be delayed, incomplete or unavailable; confirm prices with your broker before trading.")
 
@@ -990,7 +876,7 @@ def fetch_fii_dii():
     except Exception as e:
         return pd.DataFrame(), str(e)
 
-if page == PAGES[5]:
+with tabs[5]:
     st.subheader("FII / DII tracker · NSE")
     st.markdown("[Open NSE official FII/DII report](https://www.nseindia.com/reports/fii-dii)")
     st.caption("NSE-only daily cash-market data. This is separate from live intraday prices and is generally published after market close.")
@@ -1031,7 +917,7 @@ if page == PAGES[5]:
             st.download_button("Download FII/DII CSV", table.to_csv(index=False), "fii_dii_history.csv", "text/csv")
             st.caption("Daily cash flows in ₹ crore. Totals cover only the dates shown.")
 
-if page == PAGES[6]:
+with tabs[6]:
     st.subheader("Position sizing and risk")
     st.markdown('<div class="section-note">Estimate position size from capital, stop distance and chosen risk.</div>', unsafe_allow_html=True)
     a,b = st.columns(2)
@@ -1053,7 +939,7 @@ if page == PAGES[6]:
         st.metric("Reward / risk", f"1 : {abs(target-entry)/unit_risk:.2f}")
     else: st.warning("Enter a positive entry and a different positive stop.")
 
-if page == PAGES[7]:
+with tabs[7]:
     st.subheader("Paper trading journal")
     st.caption("Paper trades stay in this session only. Download a CSV before refreshing or closing this tab.")
     columns = ["Date","Symbol","Side","Entry","Exit","Quantity","Stop Loss","Notes"]
@@ -1104,7 +990,7 @@ if page == PAGES[7]:
         st.dataframe(view,use_container_width=True,hide_index=True)
         st.download_button("Download paper journal CSV",view.to_csv(index=False),"paper_trades_backup.csv","text/csv")
 
-if page == PAGES[11]:
+with tabs[11]:
     st.subheader("Official resources")
     st.caption("Curated links to Indian exchanges, regulators, government departments and financial-market institutions. These links open official websites; they do not automatically provide live data to this dashboard.")
     resource_groups = {
@@ -1176,7 +1062,7 @@ if page == PAGES[11]:
                     st.markdown(f"- **[{label}]({url})**")
     st.caption(f"{sum(len(items) for items in resource_groups.values())} official resource links across {len(resource_groups)} categories.")
     st.markdown("**Important:** These are links to official institutional websites, not guaranteed live-data feeds or APIs. No broker connection, credentials, or order execution. Options payoff uses manual inputs. Verify prices, expiry dates, lot sizes, and charges with official exchange/broker sources before trading.")
-if page == PAGES[8]:
+with tabs[8]:
     st.subheader("⭐ Favourite stocks & watchlists")
     st.markdown('<div class="section-note">Keep your preferred Indian and US symbols together and review their latest available quotes.</div>', unsafe_allow_html=True)
 
@@ -1327,7 +1213,7 @@ if page == PAGES[8]:
             st.caption("Keep at least one watchlist. You can remove all its symbols instead.")
 
 # ---------- Portfolio analytics: session holdings and CSV backup ----------
-if page == PAGES[9]:
+with tabs[9]:
     st.subheader("Portfolio analytics")
     st.caption("Manually entered holdings valued using available Yahoo Finance quotes. Not connected to a broker.")
     columns = ["Symbol", "Quantity", "Average Cost"]
@@ -1393,7 +1279,7 @@ if page == PAGES[9]:
         st.info("Your portfolio is empty. Add a holding above to begin tracking.")
     st.caption("Holdings are stored in this Streamlit session and may reset after a restart. Download a CSV backup regularly. Quotes may be delayed or unavailable.")
 
-if page == PAGES[10]:
+with tabs[10]:
     render_india_trader_lab()
 
 st.divider()
