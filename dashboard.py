@@ -7,39 +7,11 @@ import yfinance as yf
 from india_trader_lab import render as render_india_trader_lab
 import plotly.graph_objects as go
 from datetime import date, datetime
-from pathlib import Path
 from zoneinfo import ZoneInfo
 from streamlit_autorefresh import st_autorefresh
 
 st.set_page_config(page_title="Rakesh Market Analysis", page_icon="📈", layout="wide")
-import hmac
-import hashlib
 
-def check_owner():
-    try:
-        secret = st.secrets["app"]["owner_password"]
-    except (KeyError, FileNotFoundError):
-        secret = None
-    if not isinstance(secret, str) or len(secret) < 20:
-        st.info("Private dashboard · Owner setup pending")
-        st.stop()
-    fingerprint = hashlib.sha256(secret.encode()).digest()
-    if st.session_state.get("_owner_session") != fingerprint:
-        st.title("Rakesh Market Analysis")
-        with st.form("owner_login", clear_on_submit=True):
-            password = st.text_input("Owner password", type="password")
-            if st.form_submit_button("Sign in"):
-                if hmac.compare_digest(password.encode(), secret.encode()):
-                    st.session_state["_owner_session"] = fingerprint
-                    st.rerun()
-                else:
-                    st.error("Incorrect password.")
-        st.stop()
-    if st.sidebar.button("Sign out"):
-        st.session_state.clear()
-        st.rerun()
-
-check_owner()
 # ---------- Temporary maintenance switch (controlled in Streamlit Cloud Secrets) ----------
 try:
     maintenance_mode = st.secrets["app"]["maintenance_mode"]
@@ -838,11 +810,9 @@ with tabs[4]:
 
 with tabs[5]:
     st.subheader("Paper trading journal")
-    st.caption("Journal is saved on the hosting server's local disk and may not persist reliably across app restarts or redeployments. Download backups.")
-    file = Path("paper_trades.csv")
+    st.caption("Paper trades stay in this session only. Download a CSV before refreshing or closing this tab.")
     columns = ["Date","Symbol","Side","Entry","Exit","Quantity","Stop Loss","Notes"]
-    try: trades = pd.read_csv(file) if file.exists() else pd.DataFrame(columns=columns)
-    except Exception: trades = pd.DataFrame(columns=columns)
+    trades = st.session_state.get("paper_trades", pd.DataFrame(columns=columns))
     with st.form("paper_trade"):
         a,b,c = st.columns(3)
         with a:
@@ -859,8 +829,8 @@ with tabs[5]:
         submitted = st.form_submit_button("Save paper trade")
         if submitted:
             new = pd.DataFrame([{"Date":str(trade_date),"Symbol":symbol.upper(),"Side":side,"Entry":buy,"Exit":sell,"Quantity":quantity,"Stop Loss":sl,"Notes":notes}])
-            pd.concat([trades,new], ignore_index=True).to_csv(file,index=False)
-            st.success("Paper trade saved on this app instance.")
+            st.session_state["paper_trades"] = pd.concat([trades, new], ignore_index=True)
+            st.success("Paper trade saved in this session.")
             st.rerun()
     if not trades.empty:
         view = trades.copy()
