@@ -400,43 +400,29 @@ def indian_metal_rates():
     return {**gold, **silver}
 
 
-def city_card(city, rates, today):
-    rows = []
-    for label in (*PURITY_KEYS, "Silver"):
-        quote = rates.get((city, label))
-        if not quote or quote[2] > today:
-            rows.append(f'<tr><th>{label}</th><td colspan="3">Unavailable</td></tr>')
-            continue
-        price, pct, stamp = quote
-        color = "#97acc5" if not pct else ("#50dfc3" if pct > 0 else "#ff8795")
-        move = f"{pct:+.2f}%" if pct is not None else "—"
-        date_label = stamp.strftime("%d %b %Y") + (" · older" if stamp < today else "")
-        rows.append(f'<tr><th>{label}<div class="qtime">{date_label}</div></th>'
-                    f'<td>₹{price:,.2f}</td><td>₹{10*price:,.2f}</td>'
-                    f'<td style="color:{color}">{move}</td></tr>')
-    return (f'<div class="quote"><div style="font-weight:650;color:#ffcf76">{city}</div>'
-            '<div style="overflow-x:auto"><table class="city-rates"><thead><tr>'
-            '<th>Metal</th><th>1 g</th><th>10 g</th><th>Daily</th></tr></thead>'
-            f'<tbody>{"".join(rows)}</tbody></table></div></div>')
+def short_rate(quote, today):
+    if not quote or quote[2] > today:
+        return "Unavailable"
+    price, _, stamp = quote
+    amount = f"{price:,.2f}".removesuffix(".00")
+    age = stamp.strftime(" · %d %b %Y") if stamp < today else ""
+    return f"₹{amount}/g{age}"
 
 
-with st.spinner("Checking Indian gold and silver rates…"):
-    city_quotes = indian_metal_rates()
+city_quotes = indian_metal_rates()
 metal_day = datetime.now(ZoneInfo("Asia/Kolkata")).date()
-city_cards = "".join(city_card(city, city_quotes, metal_day) for city in CITY_METALS)
-st.markdown("""
-<style>
-.city-grid {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px}
-.city-grid .city-rates {width:100%;margin:6px 0 0;font-size:.87rem;color:#e3edfc}
-.city-grid .city-rates :is(td,th) {border:none;border-bottom:1px solid #25374d;text-align:right;padding:8px 4px;white-space:nowrap}
-.city-grid .city-rates th:first-child {text-align:left}
-.city-grid .city-rates thead th {color:#9eb2cc;font-weight:500}
-@media(max-width:1050px){.city-grid{grid-template-columns:minmax(0,1fr)}}
-@media(max-width:520px){.city-grid .city-rates,.city-grid .qtime{font-size:.72rem}}
-</style>
-<div class="market-heading" style="--accent:#ffca79">Indian gold &amp; silver</div>
-""" + f'<div class="city-grid">{city_cards}</div>', unsafe_allow_html=True)
-st.caption(f"Groww · [Hyderabad gold]({GOLD_PAGE}) · [Vijayawada gold](https://groww.in/gold-rates/gold-rate-today-in-vijayawada) · [Silver]({SILVER_PAGE})  |  Daily change for the date shown. Checked every 15 minutes while active. Jeweller prices, taxes and making charges may vary.")
+city_col, metal_col = st.columns([1, 3], vertical_alignment="center")
+metal_city = city_col.selectbox("City for metal rates", CITY_METALS, key="metal_city",
+                               label_visibility="collapsed")
+gold_rate = short_rate(city_quotes.get((metal_city, "22K gold")), metal_day)
+silver_rate = short_rate(city_quotes.get((metal_city, "Silver")), metal_day)
+metal_col.markdown(
+    '<div title="Groww daily city rates" style="display:flex;flex-wrap:wrap;gap:4px 24px;'
+    'font-variant-numeric:tabular-nums;align-items:center">'
+    f'<span><b style="color:#ffcf76">Gold 22K</b> &nbsp;{gold_rate}</span>'
+    f'<span><b style="color:#bfd0e4">Silver</b> &nbsp;{silver_rate}</span></div>',
+    unsafe_allow_html=True,
+)
 with st.expander("International estimates & USD/INR"):
     render_market_group("COMEX estimates &amp; currency", ["Gold 22K (indicative)", "Silver 999 (indicative)", "USD/INR"], "#ffca79")
 
