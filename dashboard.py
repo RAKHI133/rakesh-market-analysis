@@ -145,9 +145,9 @@ with speed:
                  format_func=lambda n: f"Refresh every {n}s" if n else "Pause auto-refresh",
                  label_visibility="collapsed")
 with details.expander("About market data & important limitations", expanded=False):
-    st.caption("Gold 22K is estimated from COMEX gold futures × USD/INR × 22/24 purity; silver is estimated at 999 fineness from COMEX silver futures. Values are indicative global-market conversions, not verified Indian IBJA/MCX/jeweller rates. They exclude local premiums, import duty, GST and making charges. Yahoo Finance supplies 5-minute interval data where available; the refresh interval controls how often the page checks for updates. The displayed refresh clock does not mean the underlying market quote changes every second.")
+    st.caption("Indian city rates use Groww daily data. In the international section, Gold 22K is estimated from COMEX gold futures × USD/INR × 22/24 purity; silver is estimated at 999 fineness from COMEX silver futures. Values are indicative global-market conversions, not verified Indian IBJA/MCX/jeweller rates. They exclude local premiums, import duty, GST and making charges. Yahoo Finance supplies 5-minute interval data where available; the refresh interval controls how often the page checks for updates. The displayed refresh clock does not mean the underlying market quote changes every second.")
     st.caption("Quote age uses the candle timestamp. Older quotes can reflect closed markets or delayed data.")
-    st.info("Market prices use Yahoo Finance intraday data where available. It is unofficial, may be delayed or unavailable, and is not guaranteed exchange real-time data. This dashboard is for research and paper trading, not investment advice.")
+    st.info("Index and currency prices use Yahoo Finance intraday data where available. It is unofficial, may be delayed or unavailable, and is not guaranteed exchange real-time data. This dashboard is for research and paper trading, not investment advice.")
 
 @st.cache_data(ttl=30, show_spinner=False)
 def get_history(symbol, period="6mo", interval="1d"):
@@ -342,12 +342,109 @@ def render_market_group(title, names, accent):
 
 render_market_group("Indian markets", ["NIFTY 50", "SENSEX", "NIFTY BANK", "INDIA VIX"], "#50dfc3")
 render_market_group("US indices", ["S&P 500", "NASDAQ", "DOW JONES"], "#91a5ff")
-render_market_group("Indicative metals &amp; currency", ["Gold 22K (indicative)", "Silver 999 (indicative)", "USD/INR"], "#ffca79")
+# City prices come from the published daily tables, independently of Yahoo futures.
+import re
+import math
+import requests
+from concurrent.futures import ThreadPoolExecutor
+
+CITY_METALS = ("Hyderabad", "Vijayawada")
+GOLD_PAGE = "https://groww.in/gold-rates/gold-rate-today-in-hyderabad"
+SILVER_PAGE = "https://groww.in/silver-rates"
+PURITY_KEYS = {"24K gold": "TWENTY_FOUR", "22K gold": "TWENTY_TWO", "18K gold": "EIGHTEEN"}
+
+
+def parse_city_rates(html, metal):
+    script = re.search(r'<script\b[^>]*\bid="__NEXT_DATA__"[^>]*>(.*?)</script>', html, re.S)
+    if not script:
+        return {}
+    props = json.loads(script[1])["props"]["pageProps"]
+    rates = {}
+    for city in CITY_METALS:
+        try:
+            if metal == "gold":
+                row = props["goldRateData"]["physicalGoldRate"][city.lower()]
+                if row["priceLocation"] != city:
+                    continue
+                stamp = date.fromisoformat(row["date"])
+                values = [(label, float(row["price"][key]), row.get("percentageChange", {}).get(key))
+                          for label, key in PURITY_KEYS.items()]
+            else:
+                row = next(r for r in props["cityRates"] if r["city"] == city and r["slug"] == city.lower())
+                stamp = date.fromisoformat(props["snapshotDate"])
+                price = float(row["todayPrice"])
+                prior = float(row.get("yesterdayPrice") or 0)
+                values = [("Silver", price, (price / prior - 1) * 100 if prior > 0 else None)]
+            for label, price, pct in values:
+                pct = float(pct) if pct is not None else None
+                if price > 0 and math.isfinite(price):
+                    rates[city, label] = (price, pct if pct is not None and math.isfinite(pct) else None, stamp)
+        except (KeyError, TypeError, ValueError, StopIteration, AttributeError):
+            continue
+    return rates
+
+
+def fetch_city_rates(metal):
+    try:
+        response = requests.get(GOLD_PAGE if metal == "gold" else SILVER_PAGE, timeout=(3, 8))
+        response.raise_for_status()
+        return parse_city_rates(response.content.decode("utf-8"), metal)
+    except (requests.RequestException, ValueError, TypeError, KeyError, AttributeError):
+        return {}
+
+
+@st.cache_data(ttl=900, show_spinner=False)
+def indian_metal_rates():
+    with ThreadPoolExecutor(max_workers=2) as pool:
+        gold, silver = pool.map(fetch_city_rates, ("gold", "silver"))
+    return {**gold, **silver}
+
+
+def city_card(city, rates, today):
+    rows = []
+    for label in (*PURITY_KEYS, "Silver"):
+        quote = rates.get((city, label))
+        if not quote or quote[2] > today:
+            rows.append(f'<tr><th>{label}</th><td colspan="3">Unavailable</td></tr>')
+            continue
+        price, pct, stamp = quote
+        color = "#97acc5" if not pct else ("#50dfc3" if pct > 0 else "#ff8795")
+        move = f"{pct:+.2f}%" if pct is not None else "—"
+        date_label = stamp.strftime("%d %b %Y") + (" · older" if stamp < today else "")
+        rows.append(f'<tr><th>{label}<div class="qtime">{date_label}</div></th>'
+                    f'<td>₹{price:,.2f}</td><td>₹{10*price:,.2f}</td>'
+                    f'<td style="color:{color}">{move}</td></tr>')
+    return (f'<div class="quote"><div style="font-weight:650;color:#ffcf76">{city}</div>'
+            '<div style="overflow-x:auto"><table class="city-rates"><thead><tr>'
+            '<th>Metal</th><th>1 g</th><th>10 g</th><th>Daily</th></tr></thead>'
+            f'<tbody>{"".join(rows)}</tbody></table></div></div>')
+
+
+with st.spinner("Checking Indian gold and silver rates…"):
+    city_quotes = indian_metal_rates()
+metal_day = datetime.now(ZoneInfo("Asia/Kolkata")).date()
+city_cards = "".join(city_card(city, city_quotes, metal_day) for city in CITY_METALS)
+st.markdown("""
+<style>
+.city-grid {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px}
+.city-grid .city-rates {width:100%;margin:6px 0 0;font-size:.87rem;color:#e3edfc}
+.city-grid .city-rates :is(td,th) {border:none;border-bottom:1px solid #25374d;text-align:right;padding:8px 4px;white-space:nowrap}
+.city-grid .city-rates th:first-child {text-align:left}
+.city-grid .city-rates thead th {color:#9eb2cc;font-weight:500}
+@media(max-width:1050px){.city-grid{grid-template-columns:minmax(0,1fr)}}
+@media(max-width:520px){.city-grid .city-rates,.city-grid .qtime{font-size:.72rem}}
+</style>
+<div class="market-heading" style="--accent:#ffca79">Indian gold &amp; silver</div>
+""" + f'<div class="city-grid">{city_cards}</div>', unsafe_allow_html=True)
+st.caption(f"Groww · [Hyderabad gold]({GOLD_PAGE}) · [Vijayawada gold](https://groww.in/gold-rates/gold-rate-today-in-vijayawada) · [Silver]({SILVER_PAGE})  |  Daily change for the date shown. Checked every 15 minutes while active. Jeweller prices, taxes and making charges may vary.")
+with st.expander("International estimates & USD/INR"):
+    render_market_group("COMEX estimates &amp; currency", ["Gold 22K (indicative)", "Silver 999 (indicative)", "USD/INR"], "#ffca79")
 
 refresh_col, status_col = st.columns([1, 4])
 with refresh_col:
     if st.button("↻ Refresh data now", key="clear_market_data", use_container_width=True):
         st.session_state["refresh_epoch"] = refresh_epoch + 1
+        indian_metal_rates.clear()
         get_market_quotes.clear()
         st.rerun()
 with status_col:
